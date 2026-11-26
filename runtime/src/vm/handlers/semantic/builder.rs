@@ -1,5 +1,7 @@
 use std::cell::{Cell, RefCell};
 
+use iced_x86::code_asm::CodeLabel;
+
 use crate::vm::{
     bytecode::{Flag, VMReg, VMWidth},
     handlers::semantic::{
@@ -429,6 +431,14 @@ impl Builder {
         };
 
         self.emit(Statement::Select(selector, arms));
+    }
+
+    pub fn jumps(&self, selector: Value, targets: Vec<CodeLabel>) {
+        self.emit(Statement::Jumps(selector, targets));
+    }
+
+    pub fn calls(&self, selector: Value, targets: Vec<CodeLabel>) {
+        self.emit(Statement::Calls(selector, targets));
     }
 
     pub fn when(&self, condition: Value, body: impl FnOnce(&Self)) {

@@ -49,9 +49,10 @@ impl Cipher {
         let length = u32::from_le_bytes(block[..HEADER_SIZE].try_into().unwrap()) as usize;
         let payload = &mut block[HEADER_SIZE..HEADER_SIZE + ((length + 8 + 7) & !7)];
 
-        let key = (key ^ secret)
-            .wrapping_mul(self.multiplier)
-            .wrapping_add(self.addend);
+        let mixed = key ^ secret;
+
+        let key = (((mixed ^ self.multiplier) as u128).wrapping_mul((mixed ^ self.addend) as u128)
+            >> 64) as u64;
 
         for (counter, chunk) in payload.chunks_exact_mut(8).enumerate() {
             let qword = u64::from_le_bytes(chunk.try_into().unwrap());
@@ -66,9 +67,9 @@ impl Cipher {
         let length = u32::from_le_bytes(block[..HEADER_SIZE].try_into().unwrap()) as usize;
         let payload = &mut block[HEADER_SIZE..HEADER_SIZE + ((length + 8 + 7) & !7)];
 
-        let key = (key ^ secret)
-            .wrapping_mul(self.multiplier)
-            .wrapping_add(self.addend);
+        let mixed = key ^ secret;
+        let key = (((mixed ^ self.multiplier) as u128).wrapping_mul((mixed ^ self.addend) as u128)
+            >> 64) as u64;
 
         for (counter, chunk) in payload.chunks_exact_mut(8).enumerate() {
             let cipher = u64::from_le_bytes(chunk.try_into().unwrap());

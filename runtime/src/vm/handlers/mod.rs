@@ -163,6 +163,6 @@ pub fn operation(rt: &mut Runtime, op: VMCode) -> Option<Operation> {
         VMCode::VectorDiv => vector_div::operation(),
         VMCode::Timestamp => timestamp::operation(),
         VMCode::Cpuid => cpuid::operation(),
-        VMCode::Compound => return None,
+        VMCode::Compound => compound::operation(rt),
     })
 }

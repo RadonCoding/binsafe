@@ -93,9 +93,11 @@ fn publish(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
     instructions.extend(add(None, None));
     instructions.extend(store_data_at(engine, DataDef::VmServiceBox, 8));
 
-    // Blind the fingerprint with the stamp:
+    // Blind the fingerprint with the stamp and the opaque:
     instructions.extend(load_register(VMReg::Vp0));
     instructions.extend(load_register(VMReg::Rax));
+    instructions.extend(xor(None, None));
+    instructions.extend(immediate(engine.rt.keys.opaque));
     instructions.extend(xor(None, None));
     instructions.extend(store_data_at(engine, DataDef::VmServiceBox, 0));
 
@@ -170,9 +172,11 @@ fn unlock(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
         },
     ));
 
-    // Unblind the fingerprint with the publication stamp:
+    // Unblind the fingerprint with the publication stamp and the opaque:
     instructions.extend(load_register(VMReg::Vp0));
     instructions.extend(load_register(VMReg::Rcx));
+    instructions.extend(xor(None, None));
+    instructions.extend(immediate(engine.rt.keys.opaque));
     instructions.extend(xor(None, None));
     instructions.extend(store_register(VMReg::Vp0));
 
@@ -192,20 +196,20 @@ fn correct(engine: &mut Engine, key: u64, expected: u64) -> Vec<Box<dyn Encode>>
 
     let correction = expected ^ key;
 
-    instructions.extend(load_absolute(engine, DataDef::VmCodeStart, VMReg::R8));
-    instructions.extend(sub(Some(VMReg::Vg0), Some(VMReg::R8)));
-    instructions.extend(store_register(VMReg::Rdx));
+    instructions.extend(load_absolute(engine, DataDef::VmCodeStart, VMReg::Rax));
+    instructions.extend(sub(Some(VMReg::Vg0), Some(VMReg::Rax)));
+    instructions.extend(store_register(VMReg::Rcx));
 
     instructions.extend(skip(
         engine,
-        VMReg::Rdx,
+        VMReg::Rcx,
         VMCondition::cmp(Flag::Zero, 0),
         |engine| immediate(engine.rt.keys.initializer),
     ));
 
     instructions.extend(skip(
         engine,
-        VMReg::Rdx,
+        VMReg::Rcx,
         VMCondition::cmp(Flag::Zero, 1),
         |_| {
             load_memory(
@@ -224,7 +228,14 @@ fn correct(engine: &mut Engine, key: u64, expected: u64) -> Vec<Box<dyn Encode>>
     instructions.extend(immediate(correction));
     instructions.extend(xor(None, None));
 
-    instructions.extend(register_lcg(engine, None));
+    instructions.extend(store_register(VMReg::Rdx));
+    instructions.extend(load_register(VMReg::Rdx));
+    instructions.extend(immediate(engine.rt.keys.multiplier));
+    instructions.extend(xor(None, None));
+    instructions.extend(load_register(VMReg::Rdx));
+    instructions.extend(immediate(engine.rt.keys.addend));
+    instructions.extend(xor(None, None));
+    instructions.extend(mul_higher(None, None));
 
     instructions.extend(store_register(VMReg::Vg0));
 
@@ -325,7 +336,7 @@ fn register_lcg(engine: &mut Engine, register: Option<VMReg>) -> Vec<Box<dyn Enc
         DataDef::VmKeyMultiplier,
         VMWidth::Lower64,
     ));
-    instructions.extend(mul(None, None));
+    instructions.extend(mul_lower(None, None));
 
     instructions.extend(load_data(engine, DataDef::VmKeyAddend, VMWidth::Lower64));
     instructions.extend(add(None, None));

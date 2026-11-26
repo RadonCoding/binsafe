@@ -14,7 +14,7 @@ struct Rewriter {
 
 const PROBABILITY: f64 = 0.75;
 
-const DEPTH: u32 = 6;
+const DEPTH: u32 = 4;
 
 pub fn operation(operation: &Operation) -> Operation {
     let count = operation.nodes.len().max(4) as u32;
@@ -23,7 +23,7 @@ pub fn operation(operation: &Operation) -> Operation {
         nodes: Vec::new(),
         map: vec![0; operation.nodes.len()],
         rng: rand::thread_rng(),
-        budget: rand::thread_rng().gen_range(count * 2..count * 6),
+        budget: rand::thread_rng().gen_range(count * 2..count * 4),
         depth: 0,
     };
 
@@ -413,6 +413,12 @@ impl Rewriter {
                     .map(|statement| self.statement(statement))
                     .collect(),
             ),
+            Statement::Jumps(selector, targets) => {
+                Statement::Jumps(self.value(*selector), targets.clone())
+            }
+            Statement::Calls(selector, targets) => {
+                Statement::Calls(self.value(*selector), targets.clone())
+            }
         }
     }
 

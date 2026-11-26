@@ -1,20 +1,18 @@
-use iced_x86::code_asm::{r8, rcx, CodeLabel};
-
-use crate::{runtime::Runtime, vm::utils};
+use crate::{
+    runtime::Runtime,
+    vm::{
+        bytecode::VMWidth,
+        handlers::semantic::{self, builder, Operation},
+    },
+};
 
 pub fn build(rt: &mut Runtime) {
-    let cases = rt
-        .compound_labels
-        .iter()
-        .enumerate()
-        .map(|(index, &label)| (index, label))
-        .collect::<Vec<(usize, CodeLabel)>>();
+    let operation = operation(rt);
+    semantic::compiler::compile(rt, &operation);
+}
 
-    // r8 -> index
-    utils::bytecode::read_qword(rt, rcx, r8);
-
-    rt.calls(r8, cases);
-
-    // ret
-    rt.asm.ret().unwrap();
+pub fn operation(rt: &mut Runtime) -> Operation {
+    builder::build(move |b| {
+        b.calls(b.read(VMWidth::Lower64), rt.compound_labels.clone());
+    })
 }

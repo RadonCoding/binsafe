@@ -1,7 +1,7 @@
 use iced_x86::code_asm::{
-    ah, ax, byte_ptr, cl, dl, dword_ptr, dx, eax, get_gpr16, get_gpr32, get_gpr8, ptr, qword_ptr,
-    r12, r13, r14, r14d, r8, r8d, r9, r9b, r9d, r9w, rax, rbp, rbx, rcx, rdx, rsp, word_ptr, xmm0,
-    ymm0, AsmRegister64, CodeLabel,
+    ah, ax, byte_ptr, cl, dl, dword_ptr, dx, get_gpr16, get_gpr32, get_gpr8, ptr, qword_ptr, r12,
+    r13, r14, r14d, rax, rbp, rbx, rcx, rdx, rsp, word_ptr, xmm0, ymm0, AsmRegister32,
+    AsmRegister64, CodeLabel,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -88,6 +88,10 @@ fn pinned(references: &[Reference]) -> Vec<Slot> {
         .collect()
 }
 
+fn gpr32(register: AsmRegister64) -> AsmRegister32 {
+    get_gpr32(register_of_size(register.into(), 4).unwrap()).unwrap()
+}
+
 fn mask(rt: &mut Runtime, register: AsmRegister64, width: VMWidth) {
     match width.size() {
         1 => {
@@ -121,6 +125,7 @@ fn slot(nodes: &[Node], value: Value) -> usize {
 
 fn compile_precision(
     rt: &mut Runtime,
+    allocator: &mut Allocator,
     integer_64: impl FnOnce(&mut Runtime) + 'static,
     float_64: impl FnOnce(&mut Runtime) + 'static,
     integer_32: impl FnOnce(&mut Runtime) + 'static,
@@ -130,8 +135,11 @@ fn compile_precision(
     integer_8: impl FnOnce(&mut Runtime) + 'static,
     float_8: impl FnOnce(&mut Runtime) + 'static,
 ) {
-    bytecode::read_byte_zx(rt, r13, r8d);
-    bytecode::read_byte_zx(rt, r13, r9d);
+    let precision = allocator.acquire(rt, &[], &[]);
+    let selector = allocator.acquire(rt, &[], &[precision]);
+
+    bytecode::read_byte_zx(rt, r13, gpr32(precision));
+    bytecode::read_byte_zx(rt, r13, gpr32(selector));
 
     let mut epilogue = rt.asm.create_label();
 
@@ -143,7 +151,7 @@ fn compile_precision(
     let float = rt.mapper.index(VMPrecision::Float) as u8;
 
     rt.switch(
-        r8,
+        precision,
         epilogue,
         vec![
             (
@@ -151,7 +159,7 @@ fn compile_precision(
                 Box::new(move |rt| {
                     let mut epilogue = rt.asm.create_label();
                     rt.switch(
-                        r9,
+                        selector,
                         epilogue,
                         vec![
                             (vec![integer], Box::new(integer_64)),
@@ -166,7 +174,7 @@ fn compile_precision(
                 Box::new(move |rt| {
                     let mut epilogue = rt.asm.create_label();
                     rt.switch(
-                        r9,
+                        selector,
                         epilogue,
                         vec![
                             (vec![integer], Box::new(integer_32)),
@@ -181,7 +189,7 @@ fn compile_precision(
                 Box::new(move |rt| {
                     let mut epilogue = rt.asm.create_label();
                     rt.switch(
-                        r9,
+                        selector,
                         epilogue,
                         vec![
                             (vec![integer], Box::new(integer_16)),
@@ -196,7 +204,7 @@ fn compile_precision(
                 Box::new(move |rt| {
                     let mut epilogue = rt.asm.create_label();
                     rt.switch(
-                        r9,
+                        selector,
                         epilogue,
                         vec![
                             (vec![integer], Box::new(integer_8)),
@@ -214,14 +222,18 @@ fn compile_precision(
 
 fn compile_extension(
     rt: &mut Runtime,
+    allocator: &mut Allocator,
     float_64: impl FnOnce(&mut Runtime) + 'static,
     integer_32: impl FnOnce(&mut Runtime) + 'static,
     float_32: impl FnOnce(&mut Runtime) + 'static,
     integer_high_16: impl FnOnce(&mut Runtime) + 'static,
     integer_low_16: impl FnOnce(&mut Runtime) + 'static,
 ) {
-    bytecode::read_byte_zx(rt, r13, r8d);
-    bytecode::read_byte_zx(rt, r13, r9d);
+    let precision = allocator.acquire(rt, &[], &[]);
+    let selector = allocator.acquire(rt, &[], &[precision]);
+
+    bytecode::read_byte_zx(rt, r13, gpr32(precision));
+    bytecode::read_byte_zx(rt, r13, gpr32(selector));
 
     let mut epilogue = rt.asm.create_label();
 
@@ -233,14 +245,14 @@ fn compile_extension(
     let float = rt.mapper.index(VMPrecision::Float) as u8;
 
     rt.switch(
-        r8,
+        precision,
         epilogue,
         vec![
             (
                 vec![lower64],
                 Box::new(move |rt| {
                     let mut epilogue = rt.asm.create_label();
-                    rt.switch(r9, epilogue, vec![(vec![float], Box::new(float_64))]);
+                    rt.switch(selector, epilogue, vec![(vec![float], Box::new(float_64))]);
                     rt.asm.set_label(&mut epilogue).unwrap();
                 }),
             ),
@@ -249,7 +261,7 @@ fn compile_extension(
                 Box::new(move |rt| {
                     let mut epilogue = rt.asm.create_label();
                     rt.switch(
-                        r9,
+                        selector,
                         epilogue,
                         vec![
                             (vec![integer], Box::new(integer_32)),
@@ -264,7 +276,7 @@ fn compile_extension(
                 Box::new(move |rt| {
                     let mut epilogue = rt.asm.create_label();
                     rt.switch(
-                        r9,
+                        selector,
                         epilogue,
                         vec![(vec![integer], Box::new(integer_high_16))],
                     );
@@ -276,7 +288,7 @@ fn compile_extension(
                 Box::new(move |rt| {
                     let mut epilogue = rt.asm.create_label();
                     rt.switch(
-                        r9,
+                        selector,
                         epilogue,
                         vec![(vec![integer], Box::new(integer_low_16))],
                     );
@@ -291,10 +303,13 @@ fn compile_extension(
 
 fn compile_stride(
     rt: &mut Runtime,
+    allocator: &mut Allocator,
     stride_64: impl FnOnce(&mut Runtime) + 'static,
     stride_32: impl FnOnce(&mut Runtime) + 'static,
 ) {
-    bytecode::read_byte_zx(rt, r13, r8d);
+    let precision = allocator.acquire(rt, &[], &[]);
+
+    bytecode::read_byte_zx(rt, r13, gpr32(precision));
 
     let mut epilogue = rt.asm.create_label();
 
@@ -302,7 +317,7 @@ fn compile_stride(
     let lower32 = rt.mapper.index(VMWidth::Lower32) as u8;
 
     rt.switch(
-        r8,
+        precision,
         epilogue,
         vec![
             (vec![lower64], Box::new(stride_64)),
@@ -853,6 +868,8 @@ impl Lowering<'_> {
                     self.allocator.copy_register(rt, second, src);
                     self.allocator.copy_register(rt, first, rax);
 
+                    self.allocator.spill(rt, rdx);
+
                     sized!(rt, width, src, mul, imul);
 
                     if width.size() == 1 {
@@ -1046,6 +1063,7 @@ impl Lowering<'_> {
             Vector::Add => match width {
                 VMWidth::Lower256 => compile_precision(
                     rt,
+                    &mut self.allocator,
                     move |rt| rt.asm.vpaddq(dst, dst, src).unwrap(),
                     move |rt| rt.asm.vaddpd(dst, dst, src).unwrap(),
                     move |rt| rt.asm.vpaddd(dst, dst, src).unwrap(),
@@ -1057,6 +1075,7 @@ impl Lowering<'_> {
                 ),
                 VMWidth::Lower128 => compile_precision(
                     rt,
+                    &mut self.allocator,
                     move |rt| rt.asm.paddq(xmm(dst), xmm(src)).unwrap(),
                     move |rt| rt.asm.addpd(xmm(dst), xmm(src)).unwrap(),
                     move |rt| rt.asm.paddd(xmm(dst), xmm(src)).unwrap(),
@@ -1071,6 +1090,7 @@ impl Lowering<'_> {
             Vector::Sub => match width {
                 VMWidth::Lower256 => compile_precision(
                     rt,
+                    &mut self.allocator,
                     move |rt| rt.asm.vpsubq(dst, dst, src).unwrap(),
                     move |rt| rt.asm.vsubpd(dst, dst, src).unwrap(),
                     move |rt| rt.asm.vpsubd(dst, dst, src).unwrap(),
@@ -1082,6 +1102,7 @@ impl Lowering<'_> {
                 ),
                 VMWidth::Lower128 => compile_precision(
                     rt,
+                    &mut self.allocator,
                     move |rt| rt.asm.psubq(xmm(dst), xmm(src)).unwrap(),
                     move |rt| rt.asm.subpd(xmm(dst), xmm(src)).unwrap(),
                     move |rt| rt.asm.psubd(xmm(dst), xmm(src)).unwrap(),
@@ -1096,6 +1117,7 @@ impl Lowering<'_> {
             Vector::Mul => match width {
                 VMWidth::Lower256 => compile_extension(
                     rt,
+                    &mut self.allocator,
                     move |rt| rt.asm.vmulpd(dst, dst, src).unwrap(),
                     move |rt| rt.asm.vpmulld(dst, dst, src).unwrap(),
                     move |rt| rt.asm.vmulps(dst, dst, src).unwrap(),
@@ -1104,6 +1126,7 @@ impl Lowering<'_> {
                 ),
                 VMWidth::Lower128 => compile_extension(
                     rt,
+                    &mut self.allocator,
                     move |rt| rt.asm.mulpd(xmm(dst), xmm(src)).unwrap(),
                     move |rt| rt.asm.pmulld(xmm(dst), xmm(src)).unwrap(),
                     move |rt| rt.asm.mulps(xmm(dst), xmm(src)).unwrap(),
@@ -1115,11 +1138,13 @@ impl Lowering<'_> {
             Vector::Div => match width {
                 VMWidth::Lower256 => compile_stride(
                     rt,
+                    &mut self.allocator,
                     move |rt| rt.asm.vdivpd(dst, dst, src).unwrap(),
                     move |rt| rt.asm.vdivps(dst, dst, src).unwrap(),
                 ),
                 VMWidth::Lower128 => compile_stride(
                     rt,
+                    &mut self.allocator,
                     move |rt| rt.asm.divpd(xmm(dst), xmm(src)).unwrap(),
                     move |rt| rt.asm.divps(xmm(dst), xmm(src)).unwrap(),
                 ),
@@ -1192,36 +1217,38 @@ impl Lowering<'_> {
     }
 
     fn compile_load_vector(&mut self, rt: &mut Runtime, width: VMWidth) -> Reference {
-        self.allocator.spill(rt, rax);
-        self.allocator.spill(rt, r9);
+        let index = self.allocator.acquire(rt, &[], &[]);
+        let selector = get_gpr32(register_of_size(index.into(), 4).unwrap()).unwrap();
+        bytecode::read_byte_zx(rt, r13, selector);
+        rt.asm.shl(index, 0x5).unwrap();
 
-        bytecode::read_byte_zx(rt, r13, r9d);
-        rt.asm.shl(r9, 0x5).unwrap();
-        register::load(rt, r12, rax, VMReg::VVector);
+        let base = self.allocator.acquire(rt, &[], &[index]);
+        register::load(rt, r12, base, VMReg::VVector);
 
         match width {
             VMWidth::Lower64 => {
-                rt.asm.mov(rax, ptr(rax + r9)).unwrap();
+                rt.asm.mov(base, ptr(base + index)).unwrap();
                 let tmp = self.allocator.temporary();
-                self.allocator.replace_register(rax, tmp, true);
+                self.allocator.replace_register(base, tmp, true);
                 Reference::Value(tmp)
             }
             VMWidth::Lower32 => {
-                rt.asm.mov(eax, ptr(rax + r9)).unwrap();
+                let destination = get_gpr32(register_of_size(base.into(), 4).unwrap()).unwrap();
+                rt.asm.mov(destination, ptr(base + index)).unwrap();
                 let tmp = self.allocator.temporary();
-                self.allocator.replace_register(rax, tmp, true);
+                self.allocator.replace_register(base, tmp, true);
                 Reference::Value(tmp)
             }
             VMWidth::Lower256 => {
                 let dst = self.allocator.acquire_vector(rt, &[], &[]);
-                rt.asm.vmovups(dst, ptr(rax + r9)).unwrap();
+                rt.asm.vmovups(dst, ptr(base + index)).unwrap();
                 let tmp = self.allocator.temporary();
                 self.allocator.replace_vector(dst, tmp, true);
                 Reference::Value(tmp)
             }
             VMWidth::Lower128 => {
                 let dst = self.allocator.acquire_vector(rt, &[], &[]);
-                rt.asm.movups(xmm(dst), ptr(rax + r9)).unwrap();
+                rt.asm.movups(xmm(dst), ptr(base + index)).unwrap();
                 let tmp = self.allocator.temporary();
                 self.allocator.replace_vector(dst, tmp, true);
                 Reference::Value(tmp)
@@ -1309,7 +1336,61 @@ impl Lowering<'_> {
             Statement::Loop(counter, body) => self.compile_loop(rt, *counter, body, width),
             Statement::Select(selector, arms) => self.compile_select(rt, *selector, arms, width),
             Statement::When(condition, body) => self.compile_when(rt, *condition, body, width),
+            Statement::Jumps(selector, targets) => {
+                self.compile_jumps(rt, *selector, targets, width)
+            }
+            Statement::Calls(selector, targets) => {
+                self.compile_calls(rt, *selector, targets, width)
+            }
         }
+    }
+
+    fn compile_jumps(
+        &mut self,
+        rt: &mut Runtime,
+        selector: Value,
+        targets: &[CodeLabel],
+        width: VMWidth,
+    ) {
+        let value = self.compile_node(rt, selector, width);
+        let register = self.allocator.acquire(rt, &[], &[]);
+        self.allocator.copy_register(rt, value, register);
+        self.allocator.consume(value);
+
+        let cases = targets
+            .iter()
+            .enumerate()
+            .map(|(index, &label)| (index, label))
+            .collect::<Vec<(usize, CodeLabel)>>();
+
+        rt.jumps(register, cases);
+    }
+
+    fn compile_calls(
+        &mut self,
+        rt: &mut Runtime,
+        selector: Value,
+        targets: &[CodeLabel],
+        width: VMWidth,
+    ) {
+        let value = self.compile_node(rt, selector, width);
+        let register = self.allocator.acquire(rt, &[], &[rcx]);
+        self.allocator.copy_register(rt, value, register);
+        self.allocator.consume(value);
+
+        self.allocator.dump(rt);
+
+        rt.asm.mov(rcx, r13).unwrap();
+
+        let cases = targets
+            .iter()
+            .enumerate()
+            .map(|(index, &label)| (index, label))
+            .collect::<Vec<(usize, CodeLabel)>>();
+
+        rt.calls(register, cases);
+
+        rt.asm.mov(r13, rax).unwrap();
     }
 
     fn compile_write_register(
@@ -1414,93 +1495,115 @@ impl Lowering<'_> {
         let address = self.allocator.offset(self.operand(address));
         let value = self.allocator.offset(self.operand(value));
 
-        rt.asm.mov(r8, qword_ptr(rbp - address)).unwrap();
+        let base = self.allocator.acquire(rt, &[], &[]);
+        rt.asm.mov(base, qword_ptr(rbp - address)).unwrap();
 
         match width {
             VMWidth::Lower64 => {
-                rt.asm.mov(r9, qword_ptr(rbp - value)).unwrap();
-                rt.asm.mov(ptr(r8), r9).unwrap();
+                let src = self.allocator.acquire(rt, &[], &[base]);
+                rt.asm.mov(src, qword_ptr(rbp - value)).unwrap();
+                rt.asm.mov(ptr(base), src).unwrap();
             }
             VMWidth::Lower32 => {
-                rt.asm.mov(r9, qword_ptr(rbp - value)).unwrap();
-                rt.asm.mov(ptr(r8), r9d).unwrap();
+                let src = self.allocator.acquire(rt, &[], &[base]);
+                rt.asm.mov(src, qword_ptr(rbp - value)).unwrap();
+                let source = get_gpr32(register_of_size(src.into(), 4).unwrap()).unwrap();
+                rt.asm.mov(ptr(base), source).unwrap();
             }
             VMWidth::Lower16 => {
-                rt.asm.mov(r9, qword_ptr(rbp - value)).unwrap();
-                rt.asm.mov(ptr(r8), r9w).unwrap();
+                let src = self.allocator.acquire(rt, &[], &[base]);
+                rt.asm.mov(src, qword_ptr(rbp - value)).unwrap();
+                let source = get_gpr16(register_of_size(src.into(), 2).unwrap()).unwrap();
+                rt.asm.mov(ptr(base), source).unwrap();
             }
             VMWidth::Lower8 | VMWidth::Higher8 => {
-                rt.asm.mov(r9, qword_ptr(rbp - value)).unwrap();
-                rt.asm.mov(ptr(r8), r9b).unwrap();
+                let src = self.allocator.acquire(rt, &[], &[base]);
+                rt.asm.mov(src, qword_ptr(rbp - value)).unwrap();
+                let source = get_gpr8(register_of_size(src.into(), 1).unwrap()).unwrap();
+                rt.asm.mov(ptr(base), source).unwrap();
             }
             VMWidth::Lower256 => {
                 rt.asm.vmovups(ymm0, ptr(rbp - value)).unwrap();
-                rt.asm.vmovups(ptr(r8), ymm0).unwrap();
+                rt.asm.vmovups(ptr(base), ymm0).unwrap();
             }
             VMWidth::Lower128 => {
                 rt.asm.movups(xmm0, ptr(rbp - value)).unwrap();
-                rt.asm.movups(ptr(r8), xmm0).unwrap();
+                rt.asm.movups(ptr(base), xmm0).unwrap();
             }
             _ => unreachable!(),
         }
     }
 
     fn compile_store_merge(&mut self, rt: &mut Runtime, value: Value, width: VMWidth) {
-        bytecode::read_byte_zx(rt, r13, r9d);
-        rt.asm.shl(r9, 0x5).unwrap();
-        register::load(rt, r12, rax, VMReg::VVector);
+        let index = self.allocator.acquire(rt, &[], &[]);
+        let selector = get_gpr32(register_of_size(index.into(), 4).unwrap()).unwrap();
+        bytecode::read_byte_zx(rt, r13, selector);
+        rt.asm.shl(index, 0x5).unwrap();
+
+        let base = self.allocator.acquire(rt, &[], &[index]);
+        register::load(rt, r12, base, VMReg::VVector);
 
         let value = self.allocator.offset(self.operand(value));
 
         match width {
             VMWidth::Lower64 => {
-                rt.asm.mov(r8, qword_ptr(rbp - value)).unwrap();
-                rt.asm.mov(ptr(rax + r9), r8).unwrap();
+                let src = self.allocator.acquire(rt, &[], &[index, base]);
+                rt.asm.mov(src, qword_ptr(rbp - value)).unwrap();
+                rt.asm.mov(ptr(base + index), src).unwrap();
             }
             VMWidth::Lower32 => {
-                rt.asm.mov(r8, qword_ptr(rbp - value)).unwrap();
-                rt.asm.mov(ptr(rax + r9), r8d).unwrap();
+                let src = self.allocator.acquire(rt, &[], &[index, base]);
+                rt.asm.mov(src, qword_ptr(rbp - value)).unwrap();
+                let source = get_gpr32(register_of_size(src.into(), 4).unwrap()).unwrap();
+                rt.asm.mov(ptr(base + index), source).unwrap();
             }
             VMWidth::Lower256 => {
                 rt.asm.vmovups(ymm0, ptr(rbp - value)).unwrap();
-                rt.asm.vmovups(ptr(rax + r9), ymm0).unwrap();
+                rt.asm.vmovups(ptr(base + index), ymm0).unwrap();
             }
             VMWidth::Lower128 => {
                 rt.asm.movups(xmm0, ptr(rbp - value)).unwrap();
-                rt.asm.movups(ptr(rax + r9), xmm0).unwrap();
+                rt.asm.movups(ptr(base + index), xmm0).unwrap();
             }
             _ => unreachable!(),
         }
     }
 
     fn compile_store_extend(&mut self, rt: &mut Runtime, value: Value, width: VMWidth) {
-        bytecode::read_byte_zx(rt, r13, r9d);
-        rt.asm.shl(r9, 0x5).unwrap();
-        register::load(rt, r12, rax, VMReg::VVector);
+        let index = self.allocator.acquire(rt, &[], &[]);
+        let selector = get_gpr32(register_of_size(index.into(), 4).unwrap()).unwrap();
+        bytecode::read_byte_zx(rt, r13, selector);
+        rt.asm.shl(index, 0x5).unwrap();
+
+        let base = self.allocator.acquire(rt, &[], &[index]);
+        register::load(rt, r12, base, VMReg::VVector);
 
         let value = self.allocator.offset(self.operand(value));
 
         match width {
             VMWidth::Lower64 => {
-                rt.asm.vmovups(ymm0, ptr(rax + r9)).unwrap();
-                rt.asm.mov(r8, qword_ptr(rbp - value)).unwrap();
-                rt.asm.movq(xmm0, r8).unwrap();
-                rt.asm.vmovups(ptr(rax + r9), ymm0).unwrap();
+                rt.asm.vmovups(ymm0, ptr(base + index)).unwrap();
+                let src = self.allocator.acquire(rt, &[], &[index, base]);
+                rt.asm.mov(src, qword_ptr(rbp - value)).unwrap();
+                rt.asm.movq(xmm0, src).unwrap();
+                rt.asm.vmovups(ptr(base + index), ymm0).unwrap();
             }
             VMWidth::Lower32 => {
-                rt.asm.vmovups(ymm0, ptr(rax + r9)).unwrap();
-                rt.asm.mov(r8, qword_ptr(rbp - value)).unwrap();
-                rt.asm.movd(xmm0, r8d).unwrap();
-                rt.asm.vmovups(ptr(rax + r9), ymm0).unwrap();
+                rt.asm.vmovups(ymm0, ptr(base + index)).unwrap();
+                let src = self.allocator.acquire(rt, &[], &[index, base]);
+                rt.asm.mov(src, qword_ptr(rbp - value)).unwrap();
+                let source = get_gpr32(register_of_size(src.into(), 4).unwrap()).unwrap();
+                rt.asm.movd(xmm0, source).unwrap();
+                rt.asm.vmovups(ptr(base + index), ymm0).unwrap();
             }
             VMWidth::Lower256 => {
                 rt.asm.vmovups(ymm0, ptr(rbp - value)).unwrap();
-                rt.asm.vmovups(ptr(rax + r9), ymm0).unwrap();
+                rt.asm.vmovups(ptr(base + index), ymm0).unwrap();
             }
             VMWidth::Lower128 => {
                 rt.asm.movups(xmm0, ptr(rbp - value)).unwrap();
                 rt.asm.vmovaps(xmm0, xmm0).unwrap();
-                rt.asm.vmovups(ptr(rax + r9), ymm0).unwrap();
+                rt.asm.vmovups(ptr(base + index), ymm0).unwrap();
             }
             _ => unreachable!(),
         }

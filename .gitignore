@@ -22,6 +22,6 @@ Cargo.lock
 
 .vscode/
 
-/examples/*.exe
+/examples/**/*.exe
 
-/harness/
+/puzzles

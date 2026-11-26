@@ -1,9 +1,8 @@
 use std::collections::{HashMap, HashSet};
-use std::fmt::Write;
 
 use iced_x86::{
     code_asm::{ptr, r10, r11, rcx, AsmRegister64, CodeAssembler, CodeLabel},
-    BlockEncoderOptions, Decoder, DecoderOptions, Formatter, Instruction, IntelFormatter,
+    BlockEncoderOptions,
 };
 use rand::{seq::SliceRandom, Rng};
 
@@ -290,6 +289,7 @@ struct DispatchCase {
 struct Dispatch {
     table: CodeLabel,
     stubs: Vec<(usize, CodeLabel, CodeLabel)>,
+    source: usize,
 }
 
 impl Dispatch {
@@ -308,6 +308,7 @@ pub struct Keys {
     pub multiplier: u64,
     pub addend: u64,
     pub secret: u64,
+    pub opaque: u64,
 }
 
 impl Default for Keys {
@@ -319,6 +320,7 @@ impl Default for Keys {
             multiplier: rng.gen::<u64>() | 1,
             addend: rng.gen::<u64>(),
             secret: rng.gen::<u64>(),
+            opaque: rng.gen::<u64>(),
         }
     }
 }
@@ -372,6 +374,7 @@ pub struct Runtime {
 
     pub compounds: Vec<Vec<VMCode>>,
     pub compound_labels: Vec<CodeLabel>,
+    compound_ranges: Vec<Option<(usize, usize)>>,
 
     pub handlers: HashSet<VMCode>,
 
@@ -450,6 +453,7 @@ impl Runtime {
 
             compounds: Vec::new(),
             compound_labels: Vec::new(),
+            compound_ranges: Vec::new(),
 
             handlers: HashSet::new(),
 
@@ -649,6 +653,8 @@ impl Runtime {
     }
 
     fn dispatch(&mut self, key: AsmRegister64, cases: Vec<(usize, CodeLabel)>) {
+        let source = self.asm.instructions().len();
+
         let table = self.asm.create_label();
 
         let mut stubs = Vec::new();
@@ -669,7 +675,11 @@ impl Runtime {
             stubs.push((index, stub, target));
         }
 
-        self.dispatches.push(Dispatch { table, stubs });
+        self.dispatches.push(Dispatch {
+            table,
+            stubs,
+            source,
+        });
     }
 
     fn emit(&mut self, tasks: &[EmissionTask]) {
@@ -718,7 +728,11 @@ impl Runtime {
                     let members = self.compounds[index].clone();
                     let mut label = self.compound_labels[index];
                     self.asm.set_label(&mut label).unwrap();
+                    self.compound_labels[index] = label;
+                    let start = self.asm.instructions().len();
                     semantic::compiler::compile_compound(self, &members);
+                    let end = self.asm.instructions().len();
+                    self.compound_ranges[index] = Some((start, end));
                 }
                 EmissionTask::DispatchStub(table, entry) => {
                     let (index, stub, target) =
@@ -970,6 +984,7 @@ impl Runtime {
         self.compound_labels = (0..self.compounds.len())
             .map(|_| self.asm.create_label())
             .collect();
+        self.compound_ranges = vec![None; self.compounds.len()];
 
         let mut data_tasks = Vec::new();
 
@@ -1112,17 +1127,39 @@ impl Runtime {
             self.sizes.insert(label, ip + offset + size - start);
         }
 
+        let ranges = self.compound_ranges.clone();
+        for (index, range) in ranges.iter().enumerate() {
+            let Some((_, end)) = range else { continue };
+            let label = self.compound_labels[index];
+            let start = result.label_ip(&label).unwrap();
+            let offset = offsets[end - 1] as u64;
+            let size = (offsets[*end] - offsets[end - 1]) as u64;
+            self.addresses.insert(label, start);
+            self.sizes.insert(label, ip + offset + size - start);
+        }
+
         let mut code = result.inner.code_buffer.clone();
+
+        let mut resolved = Vec::new();
 
         for dispatch in &self.dispatches {
             let rva = result.label_ip(&dispatch.table).unwrap();
             let offset = (rva - ip) as usize;
 
+            resolved.push((dispatch.table, rva));
+
             for (index, stub, _) in &dispatch.stubs {
-                let displacement = result.label_ip(stub).unwrap() as i64 - rva as i64;
+                let address = result.label_ip(stub).unwrap();
+                let displacement = address as i64 - rva as i64;
                 let slot = offset + *index as usize * size_of::<i64>();
                 code[slot..slot + size_of::<i64>()].copy_from_slice(&displacement.to_le_bytes());
+
+                resolved.push((*stub, address));
             }
+        }
+
+        for (label, rva) in resolved {
+            self.addresses.insert(label, rva);
         }
 
         let offset = (result
@@ -1146,42 +1183,47 @@ impl Runtime {
         code
     }
 
-    pub fn disassemble(&self, code: &[u8], ip: u64) -> String {
-        let mut functions = self
-            .functions
-            .keys()
-            .map(|def| {
-                let label = self.function_labels[def];
-                (
-                    format!("{def:?}"),
-                    self.addresses[&label],
-                    self.sizes[&label],
-                )
+    pub fn function_region(&self, def: FnDef) -> Option<(u64, u64)> {
+        let label = self.function_labels.get(&def)?;
+        Some((*self.addresses.get(label)?, *self.sizes.get(label)?))
+    }
+
+    pub fn compound_region(&self, index: usize) -> Option<(u64, u64)> {
+        let label = self.compound_labels.get(index)?;
+        Some((*self.addresses.get(label)?, *self.sizes.get(label)?))
+    }
+
+    pub fn function_dispatches(&self, def: FnDef) -> Vec<(u64, Vec<(usize, u64)>)> {
+        let Some(&(start, end)) = self.functions.get(&def) else {
+            return Vec::new();
+        };
+
+        self.dispatches_within(start, end)
+    }
+
+    pub fn compound_dispatches(&self, index: usize) -> Vec<(u64, Vec<(usize, u64)>)> {
+        let Some(Some((start, end))) = self.compound_ranges.get(index).copied() else {
+            return Vec::new();
+        };
+
+        self.dispatches_within(start, end)
+    }
+
+    fn dispatches_within(&self, start: usize, end: usize) -> Vec<(u64, Vec<(usize, u64)>)> {
+        self.dispatches
+            .iter()
+            .filter(|dispatch| dispatch.source >= start && dispatch.source < end)
+            .filter_map(|dispatch| {
+                let table = *self.addresses.get(&dispatch.table)?;
+
+                let stubs = dispatch
+                    .stubs
+                    .iter()
+                    .filter_map(|(index, stub, _)| Some((*index, *self.addresses.get(stub)?)))
+                    .collect::<Vec<(usize, u64)>>();
+
+                Some((table, stubs))
             })
-            .collect::<Vec<(String, u64, u64)>>();
-        functions.sort_by_key(|(_, rva, _)| *rva);
-
-        let mut formatter = IntelFormatter::new();
-        let mut instruction = Instruction::default();
-        let mut line = String::new();
-        let mut output = String::new();
-
-        for (name, rva, size) in functions {
-            let start = (rva - ip) as usize;
-            let bytes = &code[start..start + size as usize];
-
-            writeln!(output, "{name}").unwrap();
-
-            let mut decoder = Decoder::with_ip(64, bytes, rva, DecoderOptions::NONE);
-
-            while decoder.can_decode() {
-                decoder.decode_out(&mut instruction);
-                line.clear();
-                formatter.format(&instruction, &mut line);
-                writeln!(output, "{}{line}", " ".repeat(4)).unwrap();
-            }
-        }
-
-        output
+            .collect()
     }
 }

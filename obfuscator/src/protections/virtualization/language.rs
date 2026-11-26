@@ -489,7 +489,7 @@ pub fn add(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
     instructions
 }
 
-pub fn mul(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
+pub fn mul_lower(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
 
     if let Some(reg) = a {
@@ -510,6 +510,29 @@ pub fn mul(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
     instructions.push(Box::new(Push::new()));
     instructions.push(Box::new(Discard::new()));
     instructions.push(Box::new(Pop::new()));
+
+    instructions
+}
+
+pub fn mul_higher(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
+    let mut instructions = Vec::<Box<dyn Encode>>::new();
+
+    if let Some(reg) = a {
+        instructions.push(Box::new(LoadRegister {
+            width: VMWidth::Lower64,
+            source: reg,
+        }));
+    }
+    if let Some(reg) = b {
+        instructions.push(Box::new(LoadRegister {
+            width: VMWidth::Lower64,
+            source: reg,
+        }));
+    }
+    instructions.push(Box::new(Mul {
+        width: VMWidth::Lower64,
+    }));
+    instructions.push(Box::new(Discard::new()));
 
     instructions
 }

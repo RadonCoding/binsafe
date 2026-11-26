@@ -48,6 +48,7 @@ use windows::Win32::{
 };
 
 mod constants;
+mod harness;
 mod instructions;
 mod instrumentation;
 
@@ -138,6 +139,7 @@ impl State {
 pub struct Executor {
     pub rt: Runtime,
     pub memory: *mut c_void,
+    pub entry: Vec<u64>,
 }
 
 impl Executor {
@@ -145,7 +147,7 @@ impl Executor {
     pub const TEST_KEY_MULTIPLIER: u64 = 0x1234567890ABCDEF;
     pub const TEST_KEY_ADDEND: u64 = 0x1234567890ABCDEF;
 
-    pub const SIZE: usize = 0x100000;
+    pub const SIZE: usize = 0x4000000;
 
     pub fn new() -> Self {
         let mut rt = Runtime::new(64);
@@ -164,6 +166,7 @@ impl Executor {
             DataDef::VmKeyTlsIndex,
             *TLS_KEY.get_or_init(|| unsafe { TlsAlloc() }),
         );
+        #[cfg(debug_assertions)]
         rt.define_data_dword(
             DataDef::VmDebugTlsIndex,
             *TLS_DEBUG.get_or_init(|| unsafe { TlsAlloc() }),
@@ -182,7 +185,11 @@ impl Executor {
             )
         };
 
-        Self { rt, memory }
+        Self {
+            rt,
+            memory,
+            entry: Vec::new(),
+        }
     }
 
     pub fn run_virtual(&mut self, state: State, bytes: &[u8]) -> State {
@@ -251,10 +258,22 @@ impl Executor {
             .asm
             .lea(rax, ptr(self.rt.data_labels[&DataDef::VmCodeStart]))
             .unwrap();
-        // add rax, size_of::<i32>()
+        // add rax, ...
         self.rt.asm.add(rax, size_of::<i32>() as i32).unwrap();
         // mov [r12 + ...], rax
         register::store(&mut self.rt, r12, VMReg::BPointer, rax);
+
+        let mut entry = [0u64; VMReg::COUNT];
+
+        // mov r8, ...
+        self.rt.asm.mov(r8, entry.as_mut_ptr() as u64).unwrap();
+
+        for slot in 0..VMReg::COUNT {
+            // mov r9, [r12 + ...]
+            self.rt.asm.mov(r9, ptr(r12 + slot as i32 * 8)).unwrap();
+            // mov [r8 + ...], r9
+            self.rt.asm.mov(ptr(r8 + slot as i32 * 8), r9).unwrap();
+        }
 
         // call ...
         self.rt
@@ -356,6 +375,8 @@ impl Executor {
             .unwrap()
             .remove(&thread_id)
             .flatten();
+
+        self.entry = entry.to_vec();
 
         State {
             registers: VIRTUAL_REGISTERS

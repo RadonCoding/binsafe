@@ -1,5 +1,7 @@
 use std::collections::HashSet;
 
+use iced_x86::code_asm::CodeLabel;
+
 use crate::vm::bytecode::{Flag, VMReg, VMWidth};
 
 mod allocator;
@@ -112,6 +114,8 @@ pub enum Statement {
     Loop(usize, Vec<Statement>),
     Select(Value, Vec<(Vec<u64>, Vec<Statement>)>),
     When(Value, Vec<Statement>),
+    Jumps(Value, Vec<CodeLabel>),
+    Calls(Value, Vec<CodeLabel>),
 }
 
 #[derive(Debug, Clone)]
@@ -377,7 +381,10 @@ impl Statement {
             | &Statement::StoreMerge(value)
             | &Statement::StoreExtend(value)
             | &Statement::Drop(value) => vec![value],
-            &Statement::Select(selector, _) | &Statement::When(selector, _) => vec![selector],
+            &Statement::Select(selector, _)
+            | &Statement::When(selector, _)
+            | &Statement::Jumps(selector, _)
+            | &Statement::Calls(selector, _) => vec![selector],
             Statement::Loop(..) | Statement::Read(..) => vec![],
         }
     }
