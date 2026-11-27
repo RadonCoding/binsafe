@@ -29,6 +29,7 @@ struct Encryptor<'a> {
 /// Encrypts every immediate against rolling immediates held in [`VMReg::VImmAdd`] and [`VMReg::VImmMul`].
 pub struct Encrypt {
     pub offset: u64,
+    pub attestation: bool,
 }
 
 impl Transform for Encrypt {
@@ -47,6 +48,16 @@ impl Transform for Encrypt {
         let addend = rng.gen::<u64>();
         let multiplier = rng.gen::<u64>() | 1;
 
+        let initializer = if self.attestation {
+            let lcg = self
+                .offset
+                .wrapping_mul(rt.keys.multiplier)
+                .wrapping_add(rt.keys.addend);
+            ((lcg as u128 * rt.keys.secret as u128) >> 64) as u64
+        } else {
+            self.offset
+        };
+
         let mut encryptor = Encryptor::new(rt, &mut operations, addend, multiplier, rng);
 
         encryptor.process();
@@ -56,8 +67,8 @@ impl Transform for Encrypt {
             restore(
                 addend,
                 multiplier,
-                self.offset,
-                invert_multiplier(self.offset | 1),
+                initializer,
+                invert_multiplier(initializer | 1),
             ),
         );
 
@@ -232,12 +243,7 @@ fn walk(
 }
 
 /// Seals the operation against the current keys, returning whether it rolls the keystream afterwards.
-fn leaf(
-    operation: &mut Box<dyn Encode>,
-    rt: &mut Runtime,
-    addend: u64,
-    multiplier: u64,
-) -> bool {
+fn leaf(operation: &mut Box<dyn Encode>, rt: &mut Runtime, addend: u64, multiplier: u64) -> bool {
     operation.seal(rt, &mut |source, _| encrypt(source, addend, multiplier));
 
     operation.as_any().downcast_ref::<LoadImmediate>().is_some()

@@ -48,7 +48,6 @@ use windows::Win32::{
 };
 
 mod constants;
-mod harness;
 mod instructions;
 mod instrumentation;
 
@@ -151,10 +150,6 @@ impl Executor {
 
     pub fn new() -> Self {
         let mut rt = Runtime::new(64);
-
-        rt.define_data_qword(DataDef::VmKeyInitializer, Self::TEST_KEY_INITIALIZER);
-        rt.define_data_qword(DataDef::VmKeyMultiplier, Self::TEST_KEY_MULTIPLIER);
-        rt.define_data_qword(DataDef::VmKeyAddend, Self::TEST_KEY_ADDEND);
 
         rt.define_bool(BoolDef::HasVeh, true);
 

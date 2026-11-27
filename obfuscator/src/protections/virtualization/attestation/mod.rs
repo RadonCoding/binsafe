@@ -33,10 +33,33 @@ pub fn service(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>> 
     })
 }
 
-pub fn program(engine: &mut Engine, key: u64, expected: u64) -> Vec<Box<dyn Encode>> {
+pub fn attest(engine: &mut Engine, secret: u64, expected: u64) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
+
+    let correction = expected ^ secret;
+
     instructions.extend(unlock(engine));
-    instructions.extend(correct(engine, key, expected));
+
+    instructions.extend(register_lcg(engine, Some(VMReg::Vg0)));
+
+    instructions.extend(load_register(VMReg::Vp0));
+    instructions.extend(immediate(correction));
+    instructions.extend(xor(None, None));
+
+    instructions.extend(mul_higher(None, None));
+
+    instructions.extend(store_register(VMReg::Vg0));
+
+    instructions
+}
+
+pub fn derive(engine: &mut Engine, secret: u64, expected: u64) -> Vec<Box<dyn Encode>> {
+    let mut instructions = Vec::<Box<dyn Encode>>::new();
+
+    instructions.extend(unlock(engine));
+
+    instructions.extend(correct(engine, secret, expected));
+
     instructions
 }
 
@@ -84,32 +107,40 @@ fn publish(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
     instructions.extend(load_data_at(
         engine,
         DataDef::VmServiceBox,
-        8,
+        0,
         VMWidth::Lower64,
     ));
     instructions.extend(store_register(VMReg::Rcx));
     instructions.extend(load_register(VMReg::Rcx));
     instructions.extend(immediate(1));
     instructions.extend(add(None, None));
-    instructions.extend(store_data_at(engine, DataDef::VmServiceBox, 8));
+    instructions.extend(store_data_at(engine, DataDef::VmServiceBox, 0));
 
-    // Blind the fingerprint with the stamp and the opaque:
+    // Blind the fingerprint with the stamp and the opaque key:
     instructions.extend(load_register(VMReg::Vp0));
     instructions.extend(load_register(VMReg::Rax));
     instructions.extend(xor(None, None));
     instructions.extend(immediate(engine.rt.keys.opaque));
     instructions.extend(xor(None, None));
-    instructions.extend(store_data_at(engine, DataDef::VmServiceBox, 0));
+    instructions.extend(store_data_at(engine, DataDef::VmServiceBox, 8));
+
+    // Blind the hash with the stamp and the opaque key:
+    instructions.extend(load_register(VMReg::Vp1));
+    instructions.extend(load_register(VMReg::Rax));
+    instructions.extend(xor(None, None));
+    instructions.extend(immediate(engine.rt.keys.opaque));
+    instructions.extend(xor(None, None));
+    instructions.extend(store_data_at(engine, DataDef::VmServiceBox, 16));
 
     // Record the raw stamp for the staleness delta:
     instructions.extend(load_register(VMReg::Rax));
-    instructions.extend(store_data_at(engine, DataDef::VmServiceBox, 16));
+    instructions.extend(store_data_at(engine, DataDef::VmServiceBox, 24));
 
     // Mark the box ready with an even sequence:
     instructions.extend(load_register(VMReg::Rcx));
     instructions.extend(immediate(2));
     instructions.extend(add(None, None));
-    instructions.extend(store_data_at(engine, DataDef::VmServiceBox, 8));
+    instructions.extend(store_data_at(engine, DataDef::VmServiceBox, 0));
 
     instructions
 }
@@ -129,7 +160,7 @@ fn unlock(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
             body.extend(load_data_at(
                 engine,
                 DataDef::VmServiceBox,
-                8,
+                0,
                 VMWidth::Lower64,
             ));
             body.extend(store_register(VMReg::Rax));
@@ -138,16 +169,25 @@ fn unlock(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
             body.extend(load_data_at(
                 engine,
                 DataDef::VmServiceBox,
-                0,
+                8,
                 VMWidth::Lower64,
             ));
             body.extend(store_register(VMReg::Vp0));
+
+            // Recover the blinded hash:
+            body.extend(load_data_at(
+                engine,
+                DataDef::VmServiceBox,
+                16,
+                VMWidth::Lower64,
+            ));
+            body.extend(store_register(VMReg::Vp1));
 
             // Read the publication stamp:
             body.extend(load_data_at(
                 engine,
                 DataDef::VmServiceBox,
-                16,
+                24,
                 VMWidth::Lower64,
             ));
             body.extend(store_register(VMReg::Rcx));
@@ -156,7 +196,7 @@ fn unlock(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
             body.extend(load_data_at(
                 engine,
                 DataDef::VmServiceBox,
-                8,
+                0,
                 VMWidth::Lower64,
             ));
             body.extend(store_register(VMReg::Rdx));
@@ -172,13 +212,21 @@ fn unlock(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
         },
     ));
 
-    // Unblind the fingerprint with the publication stamp and the opaque:
+    // Unblind the fingerprint with the publication stamp and the opaque key:
     instructions.extend(load_register(VMReg::Vp0));
     instructions.extend(load_register(VMReg::Rcx));
     instructions.extend(xor(None, None));
     instructions.extend(immediate(engine.rt.keys.opaque));
     instructions.extend(xor(None, None));
     instructions.extend(store_register(VMReg::Vp0));
+
+    // Unblind the hash with the publication stamp and the opaque key:
+    instructions.extend(load_register(VMReg::Vp1));
+    instructions.extend(load_register(VMReg::Rcx));
+    instructions.extend(xor(None, None));
+    instructions.extend(immediate(engine.rt.keys.opaque));
+    instructions.extend(xor(None, None));
+    instructions.extend(store_register(VMReg::Vp1));
 
     // Corrupt the fingerprint by any staleness beyond one tick:
     instructions.extend(timestamp());
@@ -191,10 +239,10 @@ fn unlock(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
     instructions
 }
 
-fn correct(engine: &mut Engine, key: u64, expected: u64) -> Vec<Box<dyn Encode>> {
+fn correct(engine: &mut Engine, secret: u64, expected: u64) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
 
-    let correction = expected ^ key;
+    let correction = expected ^ secret;
 
     instructions.extend(load_absolute(engine, DataDef::VmCodeStart, VMReg::Rax));
     instructions.extend(sub(Some(VMReg::Vg0), Some(VMReg::Rax)));
@@ -224,8 +272,11 @@ fn correct(engine: &mut Engine, key: u64, expected: u64) -> Vec<Box<dyn Encode>>
     ));
 
     instructions.extend(load_register(VMReg::Vp0));
-    instructions.extend(xor(None, None));
     instructions.extend(immediate(correction));
+    instructions.extend(xor(None, None));
+    instructions.extend(load_register(VMReg::Vp1));
+    instructions.extend(xor(None, None));
+
     instructions.extend(xor(None, None));
 
     instructions.extend(store_register(VMReg::Rdx));
@@ -248,7 +299,7 @@ fn hash(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
     instructions.extend(load_absolute(engine, DataDef::VmCodeEnd, VMReg::Rax));
     instructions.extend(load_absolute(
         engine,
-        DataDef::VmAttestationProgram,
+        DataDef::VmAttestationAttest,
         VMReg::Rcx,
     ));
 
@@ -316,10 +367,8 @@ fn hash(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
         },
     ));
 
-    instructions.extend(load_register(VMReg::Vp0));
     instructions.extend(load_register(VMReg::R10));
-    instructions.extend(xor(None, None));
-    instructions.extend(store_register(VMReg::Vp0));
+    instructions.extend(store_register(VMReg::Vp1));
 
     instructions
 }
@@ -331,14 +380,10 @@ fn register_lcg(engine: &mut Engine, register: Option<VMReg>) -> Vec<Box<dyn Enc
         instructions.extend(load_register(register));
     }
 
-    instructions.extend(load_data(
-        engine,
-        DataDef::VmKeyMultiplier,
-        VMWidth::Lower64,
-    ));
+    instructions.extend(immediate(engine.rt.keys.multiplier));
     instructions.extend(mul_lower(None, None));
 
-    instructions.extend(load_data(engine, DataDef::VmKeyAddend, VMWidth::Lower64));
+    instructions.extend(immediate(engine.rt.keys.addend));
     instructions.extend(add(None, None));
 
     instructions

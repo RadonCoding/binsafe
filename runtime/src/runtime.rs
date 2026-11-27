@@ -121,7 +121,8 @@ mapped! {
         VmTable,
         VmCodeStart,
         VmCodeEnd,
-        VmAttestationProgram,
+        VmAttestationAttest,
+        VmAttestationDerive,
         VmAttestationService,
         VmServiceBox,
         VmLoaderProgram,
@@ -129,10 +130,6 @@ mapped! {
         VmLoaderSections,
         VmLoaderNames,
         VmTrampolines,
-        VmKeyInitializer,
-        VmKeyMultiplier,
-        VmKeyMultiplierInverse,
-        VmKeyAddend,
         VehEnd,
         ImportAddresses,
         ImportNames,
@@ -532,6 +529,20 @@ impl Runtime {
         self.sizes.get(&label).copied().unwrap_or(0)
     }
 
+    pub fn hash_value(&self, def: HashDef) -> Option<u64> {
+        self.hashes
+            .get(&def)
+            .map(|bytes| u64::from_le_bytes(bytes[..8].try_into().unwrap()))
+    }
+
+    pub fn string_bytes(&self, def: StringDef) -> Option<&[u8]> {
+        self.strings.get(&def).map(|bytes| bytes.as_slice())
+    }
+
+    pub fn bool_value(&self, def: BoolDef) -> Option<bool> {
+        self.bools.get(&def).copied()
+    }
+
     fn hash(&self, value: &str) -> u64 {
         let mut hash = self.hash.initializer;
 
@@ -552,23 +563,22 @@ impl Runtime {
     }
 
     pub fn define_data_byte(&mut self, def: DataDef, data: u8) {
-        self.data.entry(def).or_insert_with(|| vec![data]);
+        self.define_data_bytes(def, &[data]);
     }
 
     pub fn define_data_bytes(&mut self, def: DataDef, data: &[u8]) {
+        self.sizes
+            .entry(self.data_labels[&def])
+            .or_insert(data.len() as u64);
         self.data.entry(def).or_insert_with(|| data.to_vec());
     }
 
     pub fn define_data_dword(&mut self, def: DataDef, data: u32) {
-        self.data
-            .entry(def)
-            .or_insert_with(|| data.to_le_bytes().to_vec());
+        self.define_data_bytes(def, &data.to_le_bytes());
     }
 
     pub fn define_data_qword(&mut self, def: DataDef, data: u64) {
-        self.data
-            .entry(def)
-            .or_insert_with(|| data.to_le_bytes().to_vec());
+        self.define_data_bytes(def, &data.to_le_bytes());
     }
 
     pub fn define_bool(&mut self, def: BoolDef, value: bool) {
@@ -916,14 +926,6 @@ impl Runtime {
 
         self.define_data_bytes(DataDef::VmServiceBox, &[0u8; 32]);
 
-        self.define_data_qword(DataDef::VmKeyInitializer, self.keys.initializer);
-        self.define_data_qword(DataDef::VmKeyAddend, self.keys.addend);
-        self.define_data_qword(DataDef::VmKeyMultiplier, self.keys.multiplier);
-        self.define_data_qword(
-            DataDef::VmKeyMultiplierInverse,
-            crate::utils::invert_multiplier(self.keys.multiplier),
-        );
-
         self.define_bool(BoolDef::IsLocked, false);
         self.define_bool(BoolDef::HasAvx, false);
         self.define_bool(BoolDef::HasVeh, false);
@@ -1109,7 +1111,8 @@ impl Runtime {
             .values()
             .chain(self.data_labels.values())
             .chain(self.bool_labels.values())
-            .chain(self.string_labels.values());
+            .chain(self.string_labels.values())
+            .chain(self.hash_labels.values());
 
         for label in labels {
             if let Ok(rva) = result.label_ip(label) {

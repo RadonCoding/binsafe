@@ -15,6 +15,7 @@ use crate::vm::transform::scramble::Scramble;
 use crate::vm::transform::Transform;
 use core::panic;
 use iced_x86::{Instruction, Mnemonic, Register};
+use rand::RngCore;
 use std::any::Any;
 use strum_macros::EnumIter;
 
@@ -655,14 +656,17 @@ pub fn assemble(rt: &mut Runtime, operations: &[Box<dyn Encode>]) -> Vec<u8> {
     bytes
 }
 
-fn transforms(offset: u64) -> Vec<Box<dyn Transform>> {
+fn transforms(offset: u64, attestation: bool) -> Vec<Box<dyn Transform>> {
     vec![
         Box::new(Peephole),
         Box::new(Permute),
         Box::new(Scramble),
         Box::new(Mutation),
         Box::new(Fuse),
-        Box::new(Encrypt { offset }),
+        Box::new(Encrypt {
+            offset,
+            attestation,
+        }),
         Box::new(Permute),
         Box::new(Peephole),
     ]
@@ -672,14 +676,15 @@ pub fn transform(
     rt: &mut Runtime,
     mut operations: Vec<Box<dyn Encode>>,
     offset: u64,
-    rng: Option<&mut dyn rand::RngCore>,
+    attestation: bool,
+    rng: Option<&mut dyn RngCore>,
 ) -> Vec<Box<dyn Encode>> {
-    let rng: &mut dyn rand::RngCore = match rng {
+    let rng: &mut dyn RngCore = match rng {
         Some(rng) => rng,
         None => &mut rand::thread_rng(),
     };
 
-    for transform in &transforms(offset) {
+    for transform in &transforms(offset, attestation) {
         operations = transform.run(rt, operations, rng);
     }
 
@@ -690,9 +695,10 @@ pub fn transform_with_snapshots(
     rt: &mut Runtime,
     mut operations: Vec<Box<dyn Encode>>,
     offset: u64,
-    rng: Option<&mut dyn rand::RngCore>,
+    attestation: bool,
+    rng: Option<&mut dyn RngCore>,
 ) -> (Vec<Box<dyn Encode>>, Snapshots) {
-    let rng: &mut dyn rand::RngCore = match rng {
+    let rng: &mut dyn RngCore = match rng {
         Some(rng) => rng,
         None => &mut rand::thread_rng(),
     };
@@ -700,7 +706,7 @@ pub fn transform_with_snapshots(
     let mut snapshots = Snapshots::new();
     snapshots.record(Phase::Lift, &operations);
 
-    for transform in &transforms(offset) {
+    for transform in &transforms(offset, attestation) {
         operations = transform.run(rt, operations, rng);
 
         snapshots.record(transform.phase(), &operations);

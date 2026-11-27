@@ -1,11 +1,12 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use std::{i32, slice};
+use std::{fs, i32, slice};
 
 use crate::engine::Engine;
 use crate::protections::virtualization::crypt::Cipher;
 use crate::protections::Protection;
+use crate::puzzle;
 use exe::{Buffer, SectionCharacteristics};
 use exe::{PE, RVA};
 use iced_x86::code_asm::{dword_ptr, rsp, CodeAssembler};
@@ -108,6 +109,7 @@ pub(super) fn compile_attestation(
             &mut engine.rt,
             operations,
             offset,
+            false,
             Some(&mut StdRng::seed_from_u64(state)),
         );
 
@@ -119,6 +121,7 @@ pub(super) fn compile_attestation(
             &mut engine.rt,
             operations,
             offset,
+            false,
             Some(&mut StdRng::seed_from_u64(state)),
         )
     };
@@ -132,16 +135,23 @@ pub(super) fn compile_attestation(
     bytes
 }
 
-pub(super) fn create_attestation(engine: &mut Engine, base: u64) -> (Vec<u8>, Vec<u8>) {
+pub(super) fn create_attestation(engine: &mut Engine, base: u64) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let mut expected = 0;
 
     let service = attestation::service(engine, &mut expected);
-    let program = attestation::program(engine, engine.rt.keys.secret, expected);
 
-    let program = compile_attestation(engine, program, base);
-    let service = compile_attestation(engine, service, base + program.len() as u64);
+    let attest = attestation::attest(engine, engine.rt.keys.secret, expected);
+    let derive = attestation::derive(engine, engine.rt.keys.secret, expected);
 
-    (program, service)
+    let attest = compile_attestation(engine, attest, base);
+    let derive = compile_attestation(engine, derive, base + attest.len() as u64);
+    let service = compile_attestation(
+        engine,
+        service,
+        base + attest.len() as u64 + derive.len() as u64,
+    );
+
+    (attest, derive, service)
 }
 
 pub(super) fn create_bytecode(engine: &mut Engine, programs: &[Vec<u8>]) -> (u32, Vec<u32>) {
@@ -156,11 +166,11 @@ pub(super) fn create_bytecode(engine: &mut Engine, programs: &[Vec<u8>]) -> (u32
 
     let boundary = code.len();
 
-    let (program, service) = create_attestation(engine, boundary as u64);
+    let (attest, derive, service) = create_attestation(engine, boundary as u64);
 
     let cipher = Cipher::new(engine.rt.keys.multiplier, engine.rt.keys.addend);
 
-    let region = [program.as_slice(), service.as_slice()].concat();
+    let region = [attest.as_slice(), derive.as_slice(), service.as_slice()].concat();
     let hash = crypt::derive_hash(&region, engine.rt.keys.multiplier, engine.rt.keys.addend);
 
     let secret = engine.rt.keys.secret ^ hash;
@@ -179,7 +189,8 @@ pub(super) fn create_bytecode(engine: &mut Engine, programs: &[Vec<u8>]) -> (u32
         position += bytes.len();
     }
 
-    code.extend_from_slice(&program);
+    code.extend_from_slice(&attest);
+    code.extend_from_slice(&derive);
     code.extend_from_slice(&service);
 
     let section = engine.create_section(
@@ -194,15 +205,16 @@ pub(super) fn create_bytecode(engine: &mut Engine, programs: &[Vec<u8>]) -> (u32
 
     write_displacement(engine, DataDef::VmCodeStart, base);
     write_displacement(engine, DataDef::VmCodeEnd, base + code.len() as u32);
+    write_displacement(engine, DataDef::VmAttestationAttest, base + boundary as u32);
     write_displacement(
         engine,
-        DataDef::VmAttestationProgram,
-        base + boundary as u32,
+        DataDef::VmAttestationDerive,
+        base + (boundary + attest.len()) as u32,
     );
     write_displacement(
         engine,
         DataDef::VmAttestationService,
-        base + (boundary + program.len()) as u32,
+        base + (boundary + derive.len() + attest.len()) as u32,
     );
 
     (base, offsets)
@@ -269,14 +281,19 @@ impl Protection for Virtualization {
             let offset = code.len() as u64;
 
             let transformed = if engine.args.verbose {
-                let (transformed, snapshots) =
-                    bytecode::transform_with_snapshots(&mut engine.rt, operations, offset, None);
+                let (transformed, snapshots) = bytecode::transform_with_snapshots(
+                    &mut engine.rt,
+                    operations,
+                    offset,
+                    true,
+                    None,
+                );
 
                 log.push((self.groups[index][0], format!("{}", snapshots)));
 
                 transformed
             } else {
-                bytecode::transform(&mut engine.rt, operations, offset, None)
+                bytecode::transform(&mut engine.rt, operations, offset, true, None)
             };
 
             let mut bytes = bytecode::assemble(&mut engine.rt, &transformed);
@@ -322,28 +339,32 @@ impl Protection for Virtualization {
 
         engine.rt.define_data_dword(DataDef::VmCodeStart, 0);
         engine.rt.define_data_dword(DataDef::VmCodeEnd, 0);
-        engine
-            .rt
-            .define_data_dword(DataDef::VmAttestationProgram, 0);
+        engine.rt.define_data_dword(DataDef::VmAttestationAttest, 0);
+        engine.rt.define_data_dword(DataDef::VmAttestationDerive, 0);
         engine
             .rt
             .define_data_dword(DataDef::VmAttestationService, 0);
-
-        engine
-            .rt
-            .define_data_qword(DataDef::VmKeyInitializer, engine.rt.keys.initializer);
-        engine
-            .rt
-            .define_data_qword(DataDef::VmKeyMultiplier, engine.rt.keys.multiplier);
-        engine
-            .rt
-            .define_data_qword(DataDef::VmKeyAddend, engine.rt.keys.addend);
 
         create_attestation(engine, 0);
     }
 
     fn apply(&self, engine: &mut Engine) {
         let (_, offsets) = create_bytecode(engine, &self.programs);
+
+        let blocks = if engine.args.puzzle {
+            engine
+                .blocks
+                .iter()
+                .filter_map(|block| {
+                    self.virtualized.get(&block.rva).map(|&index| {
+                        let bytes = engine.pe.read(block.offset, block.size).unwrap().to_vec();
+                        (block.rva, offsets[index], bytes)
+                    })
+                })
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
 
         let mut table = vec![0u32; self.virtualized.len()];
 
@@ -456,6 +477,13 @@ impl Protection for Virtualization {
             for (mnemonic, count) in causes {
                 info!("{}{} x {:?}", " ".repeat(4), count, mnemonic);
             }
+        }
+
+        if engine.args.puzzle {
+            let puzzle = puzzle::dump(engine, &blocks);
+            let path = engine.args.input.with_extension("md");
+            fs::write(&path, puzzle).unwrap();
+            info!("Wrote puzzle to '{}'", path.display());
         }
     }
 }

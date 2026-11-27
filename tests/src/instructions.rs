@@ -787,7 +787,7 @@ fn compare_memory(state: State, instructions: &[Instruction], memory: &mut [u8])
 
     let mut executor = Executor::new();
     let lifted = bytecode::lift(instructions).unwrap();
-    let transformed = bytecode::transform(&mut executor.rt, lifted, 0, None);
+    let transformed = bytecode::transform(&mut executor.rt, lifted, 0, false, None);
 
     let mut bytes = bytecode::assemble(&mut executor.rt, &transformed);
     encrypt_block(&mut bytes);

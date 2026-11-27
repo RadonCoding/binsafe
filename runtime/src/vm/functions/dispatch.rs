@@ -1,6 +1,6 @@
 use iced_x86::code_asm::{
-    al, byte_ptr, dword_ptr, eax, edx, ptr, r12, r13, r14, r8, r8d, r9, r9d, rax, rcx, rdx, rsp,
-    CodeLabel,
+    al, byte_ptr, dword_ptr, eax, edx, ptr, r12, r13, r14, r15, r8, r8d, r9, r9d, rax, rcx, rdx,
+    rsp, CodeLabel,
 };
 
 use crate::{
@@ -22,6 +22,7 @@ pub fn build(rt: &mut Runtime) {
     let mut resume_block = rt.asm.create_label();
     let mut decrypt_block = rt.asm.create_label();
     let mut start_block = rt.asm.create_label();
+    let mut skip_signing = rt.asm.create_label();
     let mut execute_loop = rt.asm.create_label();
     let mut check_loop = rt.asm.create_label();
     let mut check_suspend = rt.asm.create_label();
@@ -37,9 +38,11 @@ pub fn build(rt: &mut Runtime) {
     rt.asm.push(r13).unwrap();
     // push r14
     rt.asm.push(r14).unwrap();
+    // push r15
+    rt.asm.push(r15).unwrap();
 
-    // sub rsp, 0x28
-    rt.asm.sub(rsp, 0x28).unwrap();
+    // sub rsp, 0x20
+    rt.asm.sub(rsp, 0x20).unwrap();
 
     rt.asm.set_label(&mut setup_block).unwrap();
     {
@@ -90,12 +93,51 @@ pub fn build(rt: &mut Runtime) {
         #[cfg(feature = "profile")]
         stop_profiling(rt, FnDef::VmCrypt, "decrypt");
 
-        // mov rax, ...
-        rt.asm.mov(rax, VM_INTEGRITY_QWORD).unwrap();
-        // cmp [r14], rax
-        rt.asm.cmp(ptr(r14), rax).unwrap();
+        // mov rcx, ...
+        rt.asm.mov(rcx, VM_INTEGRITY_QWORD).unwrap();
+        // cmp [r14], rcx
+        rt.asm.cmp(ptr(r14), rcx).unwrap();
         // jne ...
         rt.asm.jne(tamper).unwrap();
+
+        // Compute the offset of the block:
+        // lea rcx, [...]
+        rt.asm
+            .lea(rcx, ptr(rt.data_labels[&DataDef::VmCodeStart]))
+            .unwrap();
+        // movsxd rdx, [rcx]
+        rt.asm.movsxd(rdx, ptr(rcx)).unwrap();
+        // add rcx, rdx
+        rt.asm.add(rcx, rdx).unwrap();
+        // mov rdx, r13
+        rt.asm.mov(rdx, r13).unwrap();
+        // sub rdx, 0x4
+        rt.asm.sub(rdx, 0x4).unwrap();
+        // sub rdx, rcx
+        rt.asm.sub(rdx, rcx).unwrap();
+
+        // test eax, eax
+        rt.asm.test(eax, eax).unwrap();
+        // je ...
+        rt.asm.je(skip_signing).unwrap();
+
+        // lea rcx, [...]
+        rt.asm
+            .lea(rcx, ptr(rt.data_labels[&DataDef::VmAttestationAttest]))
+            .unwrap();
+        // movsxd rax, [rcx]
+        rt.asm.movsxd(rax, ptr(rcx)).unwrap();
+        // add rcx, rax
+        rt.asm.add(rcx, rax).unwrap();
+        // call ...
+        rt.asm.call(rt.function_labels[&FnDef::VmInvoke]).unwrap();
+        // mov rdx, rax
+        rt.asm.mov(rdx, rax).unwrap();
+
+        rt.asm.set_label(&mut skip_signing).unwrap();
+
+        // mov r15, rdx
+        rt.asm.mov(r15, rdx).unwrap();
     }
 
     rt.asm.set_label(&mut start_block).unwrap();
@@ -103,26 +145,14 @@ pub fn build(rt: &mut Runtime) {
         // mov [r12 + ...], 0x0
         register::store(rt, r12, VMReg::NBranch, 0x0);
 
-        // lea rax, [...]
-        rt.asm
-            .lea(rax, ptr(rt.data_labels[&DataDef::VmCodeStart]))
-            .unwrap();
-        // movsxd rcx, [rax]
-        rt.asm.movsxd(rcx, ptr(rax)).unwrap();
-        // add rax, rcx
-        rt.asm.add(rax, rcx).unwrap();
-        // mov rcx, r13
-        rt.asm.mov(rcx, r13).unwrap();
-        // sub rcx, 0x4
-        rt.asm.sub(rcx, 0x4).unwrap();
-        // sub rcx, rax
-        rt.asm.sub(rcx, rax).unwrap();
-        // mov [r12 + ...], rcx
-        register::store(rt, r12, VMReg::VImmAdd, rcx);
-        // or rcx, 0x1
-        rt.asm.or(rcx, 0x1).unwrap();
-        // mov [r12 + ...], rcx
-        register::store(rt, r12, VMReg::VImmMul, rcx);
+        // mov rax, r15
+        rt.asm.mov(rax, r15).unwrap();
+        // mov [r12 + ...], rax
+        register::store(rt, r12, VMReg::VImmAdd, rax);
+        // or rax, 0x1
+        rt.asm.or(rax, 0x1).unwrap();
+        // mov [r12 + ...], rax
+        register::store(rt, r12, VMReg::VImmMul, rax);
     }
 
     rt.asm.set_label(&mut execute_loop).unwrap();
@@ -363,9 +393,11 @@ pub fn build(rt: &mut Runtime) {
 
     rt.asm.set_label(&mut epilogue).unwrap();
     {
-        // add rsp, 0x28
-        rt.asm.add(rsp, 0x28).unwrap();
+        // add rsp, 0x20
+        rt.asm.add(rsp, 0x20).unwrap();
 
+        // pop r15
+        rt.asm.pop(r15).unwrap();
         // pop r14
         rt.asm.pop(r14).unwrap();
         // pop r13

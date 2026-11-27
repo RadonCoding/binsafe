@@ -64,6 +64,9 @@ pub fn build(rt: &mut Runtime) {
     // add r15, rbx
     rt.asm.add(r15, rbx).unwrap();
 
+    // xor eax, eax
+    rt.asm.xor(eax, eax).unwrap();
+
     // Skip blocks that are decrypted but not locked (state=1) (lock=0):
     // cmp [r15], 0x0001
     rt.asm.cmp(word_ptr(r15), 0x0001).unwrap();
@@ -164,6 +167,8 @@ pub fn build(rt: &mut Runtime) {
             // jne ...
             rt.asm.jne(spin_current_decrypt).unwrap();
 
+            // mov eax, 0x1
+            rt.asm.mov(eax, 0x1).unwrap();
             // jmp ...
             rt.asm.jmp(epilogue).unwrap();
         }
@@ -216,7 +221,7 @@ pub fn build(rt: &mut Runtime) {
         {
             // lea rcx, [...]
             rt.asm
-                .lea(rcx, ptr(rt.data_labels[&DataDef::VmAttestationProgram]))
+                .lea(rcx, ptr(rt.data_labels[&DataDef::VmAttestationDerive]))
                 .unwrap();
             // movsxd rax, [rcx]
             rt.asm.movsxd(rax, ptr(rcx)).unwrap();
@@ -247,7 +252,7 @@ pub fn build(rt: &mut Runtime) {
         {
             // lea rcx, [...]
             rt.asm
-                .lea(rcx, ptr(rt.data_labels[&DataDef::VmAttestationProgram]))
+                .lea(rcx, ptr(rt.data_labels[&DataDef::VmAttestationDerive]))
                 .unwrap();
             // movsxd rax, [rcx]
             rt.asm.movsxd(rax, ptr(rcx)).unwrap();
@@ -372,6 +377,9 @@ pub fn build(rt: &mut Runtime) {
         // mov gs:[0x1480 + rcx * 8], 0x0
         rt.asm.mov(qword_ptr(0x1480 + rcx * 8).gs(), 0x0).unwrap();
 
+        // xor eax, eax
+        rt.asm.xor(eax, eax).unwrap();
+
         // jmp ...
         rt.asm.jmp(epilogue).unwrap();
     }
@@ -381,6 +389,9 @@ pub fn build(rt: &mut Runtime) {
         // Acquire reference on the current block and mark as decrypted:
         // mov [r15], 0x0101
         rt.asm.mov(word_ptr(r15), 0x0101).unwrap();
+
+        // mov eax, 0x1
+        rt.asm.mov(eax, 0x1).unwrap();
     }
 
     rt.asm.set_label(&mut epilogue).unwrap();

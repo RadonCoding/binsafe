@@ -508,7 +508,9 @@ impl Lowering<'_> {
                     let src = self.compile_node(rt, inner, width);
                     let dst = self.allocator.acquire(rt, &[], &[]);
                     self.allocator.copy_register(rt, src, dst);
+                    mask(rt, dst, width);
                     rt.asm.not(dst).unwrap();
+                    mask(rt, dst, width);
                     self.allocator.consume(src);
 
                     let tmp = self.allocator.temporary();

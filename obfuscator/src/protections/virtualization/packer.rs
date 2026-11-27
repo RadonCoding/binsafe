@@ -536,22 +536,11 @@ impl Protection for Packer {
         engine.rt.define_data_dword(DataDef::VmCodeStart, 0);
         engine.rt.define_data_dword(DataDef::VmCodeEnd, 0);
 
-        engine
-            .rt
-            .define_data_dword(DataDef::VmAttestationProgram, 0);
+        engine.rt.define_data_dword(DataDef::VmAttestationAttest, 0);
+        engine.rt.define_data_dword(DataDef::VmAttestationDerive, 0);
         engine
             .rt
             .define_data_dword(DataDef::VmAttestationService, 0);
-
-        engine
-            .rt
-            .define_data_qword(DataDef::VmKeyInitializer, engine.rt.keys.initializer);
-        engine
-            .rt
-            .define_data_qword(DataDef::VmKeyMultiplier, engine.rt.keys.multiplier);
-        engine
-            .rt
-            .define_data_qword(DataDef::VmKeyAddend, engine.rt.keys.addend);
 
         let operations = generate_loader(engine, &self.image);
 
