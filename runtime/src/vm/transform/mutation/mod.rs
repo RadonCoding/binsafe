@@ -13,13 +13,13 @@ impl Transform for Mutation {
 
     fn run(
         &self,
-        _rt: &mut Runtime,
+        rt: &mut Runtime,
         operations: Vec<Box<dyn Encode>>,
         rng: &mut dyn rand::RngCore,
     ) -> Vec<Box<dyn Encode>> {
         let mut operations = operations;
 
-        branch::mutate(&mut operations, rng);
+        branch::mutate(&mut rt.mapper, &mut operations, rng);
 
         operations
     }

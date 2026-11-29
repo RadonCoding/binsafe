@@ -3,6 +3,7 @@ use std::any::Any;
 use std::fmt::Debug;
 use std::slice;
 
+use crate::mapper::Mapper;
 use crate::vm::bytecode::{Flag, VMCode, VMCondition, VMLogic, VMReg};
 use crate::vm::encoders::{Effect, Encode};
 
@@ -13,33 +14,33 @@ pub struct Branch {
 }
 
 impl Branch {
-    pub fn jump() -> Self {
-        Self::always(VMLogic::JAND)
+    pub fn jump(mapper: &mut Mapper) -> Self {
+        Self::always(mapper, VMLogic::JAND)
     }
 
-    pub fn call() -> Self {
-        Self::always(VMLogic::CAND)
+    pub fn call(mapper: &mut Mapper) -> Self {
+        Self::always(mapper, VMLogic::CAND)
     }
 
-    pub fn skip() -> Self {
-        Self::always(VMLogic::SAND)
+    pub fn skip(mapper: &mut Mapper) -> Self {
+        Self::always(mapper, VMLogic::SAND)
     }
 
-    pub fn fallthrough() -> Self {
-        Self::never(VMLogic::SAND)
+    pub fn fallthrough(mapper: &mut Mapper) -> Self {
+        Self::never(mapper, VMLogic::SAND)
     }
 
-    fn always(logic: VMLogic) -> Self {
+    fn always(mapper: &mut Mapper, logic: VMLogic) -> Self {
         Self {
             logic,
-            conditions: vec![VMCondition::eq(Flag::Zero, Flag::Zero)],
+            conditions: vec![VMCondition::eq(mapper, Flag::Zero, Flag::Zero)],
         }
     }
 
-    fn never(logic: VMLogic) -> Self {
+    fn never(mapper: &mut Mapper, logic: VMLogic) -> Self {
         Self {
             logic,
-            conditions: vec![VMCondition::neq(Flag::Zero, Flag::Zero)],
+            conditions: vec![VMCondition::neq(mapper, Flag::Zero, Flag::Zero)],
         }
     }
 }

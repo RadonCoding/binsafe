@@ -2,10 +2,8 @@ use iced_x86::code_asm::{dword_ptr, edx, ptr, r12, r8, r8d, rax, rcx, rdx};
 
 use crate::{
     runtime::{DataDef, Runtime},
-    vm::{
-        bytecode::VMReg,
-        utils::{self},
-    },
+    utils::inverse,
+    vm::{bytecode::VMReg, utils::register},
 };
 
 // unsigned char* (unsigned char*, unsigned int)
@@ -14,7 +12,7 @@ pub fn build(rt: &mut Runtime) {
     // mov r8, rcx
     rt.asm.mov(r8, rcx).unwrap();
     // sub r8, [r12 + ...]
-    utils::register::sub_from_native(rt, r12, r8, VMReg::VImage);
+    register::sub_from_native(rt, r12, r8, VMReg::VImage);
 
     // Resolve the table entry using the index:
     // xor edx, r8d
@@ -25,11 +23,7 @@ pub fn build(rt: &mut Runtime) {
     rt.asm.sub(edx, rt.keys.addend as u32 as i32).unwrap();
     // imul edx, edx, ...
     rt.asm
-        .imul_3(
-            edx,
-            edx,
-            crate::utils::invert_multiplier(rt.keys.multiplier) as u32 as i32,
-        )
+        .imul_3(edx, edx, inverse(rt.keys.multiplier) as u32 as i32)
         .unwrap();
     // and edx, 0x0FFFFFFF
     rt.asm.and(edx, 0x0FFFFFFF).unwrap();
@@ -49,7 +43,7 @@ pub fn build(rt: &mut Runtime) {
     // add rax, rcx
     rt.asm.add(rax, rcx).unwrap();
     // mov [r12 + ...], rax
-    utils::register::store(rt, r12, VMReg::NExit, rax);
+    register::store(rt, r12, VMReg::NExit, rax);
 
     // Apply the entry displacement of the caller stub to the return address:
     // movsxd rax, [r8 + 0x4]
@@ -57,7 +51,7 @@ pub fn build(rt: &mut Runtime) {
     // add rax, rcx
     rt.asm.add(rax, rcx).unwrap();
     // mov [r12 + ...], rax
-    utils::register::store(rt, r12, VMReg::NEntry, rax);
+    register::store(rt, r12, VMReg::NEntry, rax);
 
     // Read the offset into bytecode from the table:
     // mov edx, [r8 + 0x8]

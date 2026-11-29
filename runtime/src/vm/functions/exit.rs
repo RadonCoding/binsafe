@@ -1,16 +1,51 @@
-use iced_x86::code_asm::{r12, rsp};
+use iced_x86::code_asm::{r12, rax, rcx, rdx, rsp};
 
 use crate::{
     runtime::{FnDef, Runtime},
-    vm::{bytecode::VMReg, utils},
+    vm::{bytecode::VMReg, utils::register},
 };
 
 pub fn build(rt: &mut Runtime) {
     let mut no_branch = rt.asm.create_label();
-    let mut epilogue = rt.asm.create_label();
+    let mut restore_flags = rt.asm.create_label();
 
     // mov rsp, [r12 + ...]
-    utils::register::load(rt, r12, rsp, VMReg::Rsp);
+    register::load(rt, r12, rsp, VMReg::Rsp);
+
+    // mov rax, [r12 + ...]
+    register::load(rt, r12, rax, VMReg::R12);
+    // mov [r12 + ...], rax
+    register::store(rt, r12, VMReg::R12, rax);
+
+    // cmp [r12 + ...], 0x0
+    register::cmp_with_native(rt, r12, VMReg::NBranch, 0x0);
+
+    // je ...
+    rt.asm.je(no_branch).unwrap();
+
+    // push [r12 + ...]
+    register::push(rt, r12, VMReg::NBranch);
+    // jmp ...
+    rt.asm.jmp(restore_flags).unwrap();
+
+    rt.asm.set_label(&mut no_branch).unwrap();
+    {
+        // push [r12 + ...]
+        register::push(rt, r12, VMReg::NExit);
+    }
+
+    rt.asm.set_label(&mut restore_flags).unwrap();
+    {
+        // mov rax, [r12 + ...]
+        register::load(rt, r12, rax, VMReg::Flags);
+
+        register::unpack(rt, rax, rcx, rdx);
+
+        // push rcx
+        rt.asm.push(rcx).unwrap();
+        // popfq
+        rt.asm.popfq().unwrap();
+    }
 
     // call ...
     rt.asm
@@ -21,33 +56,9 @@ pub fn build(rt: &mut Runtime) {
         .call(rt.function_labels[&FnDef::VmRegistersRestore])
         .unwrap();
 
-    // cmp [r12 + ...], 0x0
-    utils::register::cmp_with_native(rt, r12, VMReg::NBranch, 0x0);
-    // je ...
-    rt.asm.je(no_branch).unwrap();
+    // mov r12, [r12 + ...]
+    register::load(rt, r12, r12, VMReg::R12);
 
-    // push [r12 + ...]
-    utils::register::push(rt, r12, VMReg::NBranch);
-    // jmp ...
-    rt.asm.jmp(epilogue).unwrap();
-
-    rt.asm.set_label(&mut no_branch).unwrap();
-    {
-        // push [r12 + ...]
-        utils::register::push(rt, r12, VMReg::NExit);
-    }
-
-    rt.asm.set_label(&mut epilogue).unwrap();
-    {
-        // push [r12 + ...]
-        utils::register::push(rt, r12, VMReg::Flags);
-        // popfq
-        rt.asm.popfq().unwrap();
-
-        // mov r12, [r12 + ...]
-        utils::register::load(rt, r12, r12, VMReg::R12);
-
-        // ret
-        rt.asm.ret().unwrap();
-    }
+    // ret
+    rt.asm.ret().unwrap();
 }

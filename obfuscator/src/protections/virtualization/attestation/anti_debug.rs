@@ -82,7 +82,7 @@ fn query_kd_debugger_enabled(engine: &mut Engine, expected: &mut u64) -> Vec<Box
     // ReturnLength -> R9
     b.extend(set_register(VMReg::R9, 0));
     // NtQuerySystemInformation
-    b.extend(invoke(VMReg::Rax));
+    b.extend(invoke(engine, VMReg::Rax));
 
     b.extend(accumulate_immediate(
         engine,
@@ -139,7 +139,7 @@ fn query_process_debug_object_handle(
     // ReturnLength -> [RSP + ...]
     b.extend(store_immediate(VMReg::Rsp, VMReg::None, 1, 0x20, 0));
     // NtQueryInformationProcess
-    b.extend(invoke(VMReg::Rax));
+    b.extend(invoke(engine, VMReg::Rax));
 
     b.extend(accumulate_immediate(
         engine,
@@ -183,7 +183,7 @@ fn set_hide_from_debugger(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dy
     // ThreadInformationLength -> R9
     b.extend(set_register(VMReg::R9, 0));
     // NtSetInformationThread
-    b.extend(invoke(VMReg::Rax));
+    b.extend(invoke(engine, VMReg::Rax));
 
     b.extend(accumulate_immediate(
         engine,
@@ -227,7 +227,7 @@ fn query_hide_from_debbuger(engine: &mut Engine, expected: &mut u64) -> Vec<Box<
     // ReturnLength -> [RSP + ...]
     b.extend(store_immediate(VMReg::Rsp, VMReg::None, 1, 0x20, 0));
     // NtQueryInformationThread
-    b.extend(invoke(VMReg::Rax));
+    b.extend(invoke(engine, VMReg::Rax));
 
     b.extend(accumulate_immediate(
         engine,

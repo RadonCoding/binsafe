@@ -18,10 +18,10 @@ use crate::{
     },
 };
 use iced_x86::{
-    code_asm::{ptr, r12, r12d, r8, r9, rax, ymm0},
+    code_asm::{ptr, r12, r12d, r8, r9, rax, rcx, rdx, ymm0},
     BlockEncoder, BlockEncoderOptions, Instruction, InstructionBlock,
 };
-use obfuscator::protections::virtualization::crypt::{self, Cipher};
+use obfuscator::protections::virtualization::crypt::Cipher;
 use runtime::{
     mapper::Mappable,
     runtime::{BoolDef, DataDef, FnDef, Runtime},
@@ -142,10 +142,6 @@ pub struct Executor {
 }
 
 impl Executor {
-    pub const TEST_KEY_INITIALIZER: u64 = 0x1234567890ABCDEF;
-    pub const TEST_KEY_MULTIPLIER: u64 = 0x1234567890ABCDEF;
-    pub const TEST_KEY_ADDEND: u64 = 0x1234567890ABCDEF;
-
     pub const SIZE: usize = 0x4000000;
 
     pub fn new() -> Self {
@@ -208,11 +204,21 @@ impl Executor {
         for (&register, &value) in &state.registers {
             // mov rax, ...
             self.rt.asm.mov(rax, value).unwrap();
-            // mov [r12 + ...], rax
-            self.rt
-                .asm
-                .mov(ptr(r12 + self.rt.mapper.index(register) as i32 * 8), rax)
-                .unwrap();
+
+            if register == VMReg::Flags {
+                register::pack(&mut self.rt, rax, rcx, rdx);
+                // mov [r12 + ...], rcx
+                self.rt
+                    .asm
+                    .mov(ptr(r12 + self.rt.mapper.index(register) as i32 * 8), rcx)
+                    .unwrap();
+            } else {
+                // mov [r12 + ...], rax
+                self.rt
+                    .asm
+                    .mov(ptr(r12 + self.rt.mapper.index(register) as i32 * 8), rax)
+                    .unwrap();
+            }
         }
 
         // mov r8, [r12 + ...]
@@ -283,16 +289,21 @@ impl Executor {
         self.rt.asm.mov(r8, registers.as_mut_ptr() as u64).unwrap();
 
         for register in VIRTUAL_REGISTERS {
-            // mov r9, [r12 + ...]
-            self.rt
-                .asm
-                .mov(r9, ptr(r12 + self.rt.mapper.index(register) as i32 * 8))
-                .unwrap();
-            // mov [r8 + ...], r9
-            self.rt
-                .asm
-                .mov(ptr(r8 + self.rt.mapper.index(register) as i32 * 8), r9)
-                .unwrap();
+            let index = self.rt.mapper.index(register) as i32 * 8;
+
+            if register == VMReg::Flags {
+                // mov rax, [r12 + ...]
+                self.rt.asm.mov(rax, ptr(r12 + index)).unwrap();
+                // Restore the flags to their native positions:
+                register::unpack(&mut self.rt, rax, rcx, rdx);
+                // mov [r8 + ...], rcx
+                self.rt.asm.mov(ptr(r8 + index), rcx).unwrap();
+            } else {
+                // mov r9, [r12 + ...]
+                self.rt.asm.mov(r9, ptr(r12 + index)).unwrap();
+                // mov [r8 + ...], r9
+                self.rt.asm.mov(ptr(r8 + index), r9).unwrap();
+            }
         }
 
         // mov r8, [r12 + ...]
@@ -491,6 +502,25 @@ impl Executor {
             exception,
         }
     }
+
+    fn cipher(&self) -> Cipher {
+        Cipher::new(self.rt.keys.multiplier, self.rt.keys.addend)
+    }
+
+    pub fn encrypt_block(&self, block: &mut Vec<u8>) {
+        self.cipher()
+            .encrypt_block(block, self.rt.keys.initializer, 0);
+    }
+
+    pub fn decrypt_payload(&self, block: &mut Vec<u8>) {
+        self.cipher()
+            .decrypt_payload(block, self.rt.keys.initializer, 0);
+    }
+
+    pub fn decrypt_block(&self, block: &mut Vec<u8>) {
+        self.cipher()
+            .decrypt_block(block, self.rt.keys.initializer, 0);
+    }
 }
 
 impl Drop for Executor {
@@ -499,20 +529,4 @@ impl Drop for Executor {
             let _ = VirtualFree(self.memory, 0, MEM_RELEASE);
         }
     }
-}
-
-fn cipher() -> crypt::Cipher {
-    Cipher::new(Executor::TEST_KEY_MULTIPLIER, Executor::TEST_KEY_ADDEND)
-}
-
-pub fn encrypt_block(block: &mut Vec<u8>) {
-    cipher().encrypt_block(block, Executor::TEST_KEY_INITIALIZER, 0);
-}
-
-pub fn decrypt_payload(block: &mut Vec<u8>) {
-    cipher().decrypt_payload(block, Executor::TEST_KEY_INITIALIZER, 0);
-}
-
-pub fn decrypt_block(block: &mut Vec<u8>) {
-    cipher().decrypt_block(block, Executor::TEST_KEY_INITIALIZER, 0);
 }

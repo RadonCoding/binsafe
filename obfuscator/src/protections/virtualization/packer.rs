@@ -227,7 +227,7 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
     // flProtect -> R9
     instructions.extend(set_register(VMReg::R9, PAGE_READWRITE));
     // VirtualAlloc
-    instructions.extend(invoke(VMReg::Rax));
+    instructions.extend(invoke(engine, VMReg::Rax));
     instructions.extend(load_register(VMReg::Rax));
     instructions.extend(store_register(VMReg::R13));
 
@@ -329,7 +329,7 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
             width: VMWidth::Lower64,
         }));
         // RtlDecompressBuffer
-        instructions.extend(invoke(VMReg::Rax));
+        instructions.extend(invoke(engine, VMReg::Rax));
     }
 
     // Compute relocation delta:
@@ -379,7 +379,7 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
         ));
         instructions.extend(store_register(VMReg::Rcx));
         // LoadLibraryA
-        instructions.extend(invoke(VMReg::Rax));
+        instructions.extend(invoke(engine, VMReg::Rax));
         instructions.extend(load_register(VMReg::Rax));
         instructions.extend(store_register(VMReg::R14));
 
@@ -405,7 +405,7 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
             }
         }
         // GetProcAddress
-        instructions.extend(invoke(VMReg::Rax));
+        instructions.extend(invoke(engine, VMReg::Rax));
 
         instructions.extend(load_register(VMReg::Rax));
         instructions.extend(compute_memory(
@@ -440,7 +440,7 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
         instructions.extend(load_register(VMReg::R13));
         instructions.extend(store_register(VMReg::R8));
         // RtlAddFunctionTable
-        instructions.extend(invoke(VMReg::Rax));
+        instructions.extend(invoke(engine, VMReg::Rax));
     }
 
     // Restore page protections:
@@ -472,7 +472,7 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
         // ALLOCATE lpflOldProtect -> R9
         instructions.extend(store_register(VMReg::R9));
         // VirtualProtect
-        instructions.extend(invoke(VMReg::Rax));
+        instructions.extend(invoke(engine, VMReg::Rax));
     }
 
     instructions.extend(release(0x40));

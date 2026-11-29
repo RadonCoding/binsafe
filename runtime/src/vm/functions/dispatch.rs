@@ -11,7 +11,7 @@ use crate::{
         handlers,
         utils::{bytecode, lock, register},
     },
-    VM_DISPATCH_SIZE, VM_INTEGRITY_QWORD, VM_REDIRECT_SIZE, VM_TRAMPOLINE_SIZE,
+    VM_DISPATCH_SIZE, VM_REDIRECT_SIZE, VM_TRAMPOLINE_SIZE,
 };
 
 #[cfg(feature = "profile")]
@@ -94,7 +94,9 @@ pub fn build(rt: &mut Runtime) {
         stop_profiling(rt, FnDef::VmCrypt, "decrypt");
 
         // mov rcx, ...
-        rt.asm.mov(rcx, VM_INTEGRITY_QWORD).unwrap();
+        rt.asm
+            .mov(rcx, rt.keys.multiplier.rotate_left(32) ^ rt.keys.addend)
+            .unwrap();
         // cmp [r14], rcx
         rt.asm.cmp(ptr(r14), rcx).unwrap();
         // jne ...

@@ -8,9 +8,13 @@ const HYPERVISOR_PRESENT_BIT: u64 = 31;
 
 const HYPERVISOR_VENDOR_LEAF: u32 = 0x4000_0000;
 
+// Shifts out timing variations below CPUID's ~32 cycles
+const CPUID_TIMING_SHIFT: u64 = 5;
+
 pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>> {
     let mut b = Vec::<Box<dyn Encode>>::new();
 
+    // Isolate the hypervisor-present bit from CPUID.1:ECX:
     b.extend(cpuid(1, 0));
     b.extend(discard());
     b.extend(immediate(HYPERVISOR_PRESENT_BIT));
@@ -19,18 +23,38 @@ pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>>
     b.extend(discard());
     b.extend(discard());
 
+    // Combine the hypervisor vendor leaf into a single word:
     b.extend(cpuid(HYPERVISOR_VENDOR_LEAF, 0));
     b.extend(or(None, None));
     b.extend(or(None, None));
     b.extend(or(None, None));
 
+    // Corrupt the fingerprint when the hypervisor hides its vendor leaf:
     b.extend(immediate(1));
     b.extend(sub(None, None));
     b.extend(discard());
-    b.extend(flag(Flag::Carry));
-
+    b.extend(flag(engine, Flag::Carry));
     b.extend(and(Some(VMReg::R8), None));
+    b.extend(accumulate_immediate(engine, VMReg::Vp0, None, 0, expected));
 
+    // Measure the execution time of a CPUID instruction:
+    b.extend(timestamp());
+    b.extend(store_register(VMReg::R8));
+    b.extend(cpuid(0, 0));
+    b.extend(discard());
+    b.extend(discard());
+    b.extend(discard());
+    b.extend(discard());
+    b.extend(timestamp());
+    b.extend(sub(None, Some(VMReg::R8)));
+
+    // Corrupt the fingerprint when CPUID executes too quickly:
+    b.extend(immediate(CPUID_TIMING_SHIFT));
+    b.extend(shr(None, None));
+    b.extend(immediate(1));
+    b.extend(sub(None, None));
+    b.extend(discard());
+    b.extend(flag(engine, Flag::Carry));
     b.extend(accumulate_immediate(engine, VMReg::Vp0, None, 0, expected));
 
     b

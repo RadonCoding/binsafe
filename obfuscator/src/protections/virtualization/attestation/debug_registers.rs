@@ -51,7 +51,7 @@ pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>>
         CONTEXT_DEBUG_REGISTERS,
     ));
     // NtGetContextThread
-    b.extend(invoke(VMReg::Rax));
+    b.extend(invoke(engine, VMReg::Rax));
 
     b.extend(accumulate_immediate(
         engine,

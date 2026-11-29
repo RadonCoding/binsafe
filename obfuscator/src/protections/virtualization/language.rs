@@ -111,7 +111,7 @@ pub fn foreach<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
     }));
     operations.push(Box::new(Branch {
         logic: VMLogic::SAND,
-        conditions: vec![VMCondition::cmp(Flag::Carry, 1)],
+        conditions: vec![VMCondition::cmp(&mut engine.rt.mapper, Flag::Carry, 1)],
     }));
 
     jumps.push(Jump {
@@ -123,7 +123,8 @@ pub fn foreach<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
 
     match bound {
         Bound::Register(register) => {
-            skip(engine, register, VMCondition::cmp(Flag::Zero, 1), |_| {
+            let condition = VMCondition::cmp(&mut engine.rt.mapper, Flag::Zero, 1);
+            skip(engine, register, condition, |_| {
                 vec![block]
             })
         }
@@ -201,7 +202,7 @@ pub fn forever<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
     }));
     operations.push(Box::new(Branch {
         logic: VMLogic::SAND,
-        conditions: vec![VMCondition::cmp(Flag::Carry, 1)],
+        conditions: vec![VMCondition::cmp(&mut engine.rt.mapper, Flag::Carry, 1)],
     }));
 
     vec![Box::new(Block::new(
@@ -381,13 +382,13 @@ pub fn release(amount: u64) -> Vec<Box<dyn Encode>> {
     ]
 }
 
-pub fn invoke(target: VMReg) -> Vec<Box<dyn Encode>> {
+pub fn invoke(engine: &mut Engine, target: VMReg) -> Vec<Box<dyn Encode>> {
     vec![
         Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: target,
         }),
-        Box::new(Branch::call()),
+        Box::new(Branch::call(&mut engine.rt.mapper)),
     ]
 }
 
@@ -410,7 +411,7 @@ pub fn call(engine: &mut Engine, def: FnDef) -> Vec<Box<dyn Encode>> {
                 segment: VMSeg::None,
             },
         }),
-        Box::new(Branch::call()),
+        Box::new(Branch::call(&mut engine.rt.mapper)),
     ]
 }
 
@@ -680,7 +681,9 @@ pub fn store_immediate(
     ]
 }
 
-pub fn flag(flag: Flag) -> Vec<Box<dyn Encode>> {
+pub fn flag(engine: &mut Engine, flag: Flag) -> Vec<Box<dyn Encode>> {
+    let mask = 1u64 << engine.rt.mapper.index(flag);
+
     vec![
         Box::new(LoadRegister {
             width: VMWidth::Lower64,
@@ -688,7 +691,7 @@ pub fn flag(flag: Flag) -> Vec<Box<dyn Encode>> {
         }),
         Box::new(LoadImmediate {
             width: VMWidth::Lower64,
-            source: flag.bit64().to_le_bytes().to_vec(),
+            source: mask.to_le_bytes().to_vec(),
         }),
         Box::new(And {
             width: VMWidth::Lower64,

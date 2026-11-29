@@ -15,9 +15,14 @@ $Configuration = "debug"
 
 $Parameters = [List[string]]::new()
 
+$Profile = $false
+
 foreach ($argument in $Arguments) {
     if ($argument -in @("debug", "release")) {
         $Configuration = $argument
+    }
+    elseif ($argument -eq "--profile") {
+        $Profile = $true
     }
     else {
         $Parameters.Add($argument)
@@ -26,12 +31,17 @@ foreach ($argument in $Arguments) {
 
 $language = Split-Path (Split-Path $Example -Parent) -Leaf
 
+$Build = @("build", "--bin", "obfuscator")
+
 if ($Configuration -eq "release") {
-    cargo build --bin obfuscator --release
+    $Build += "--release"
 }
-else {
-    cargo build --bin obfuscator
+
+if ($Profile) {
+    $Build += @("--features", "profile")
 }
+
+cargo @Build
 
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -80,7 +90,6 @@ switch ($language) {
     default {
         throw "Unsupported language: $language"
     }
-
 }
 
 $source = [Path]::GetFullPath($source)

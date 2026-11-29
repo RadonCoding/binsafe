@@ -1,4 +1,4 @@
-use iced_x86::code_asm::{byte_ptr, eax, ecx, ptr, r12, r12d, r13, r14, r15, rax, rcx, rdx, rsp};
+use iced_x86::code_asm::{byte_ptr, ecx, ptr, r12, r12d, r13, r14, r15, rax, rcx, rdx, rsp};
 
 use crate::{
     runtime::{BoolDef, DataDef, FnDef, ImportDef, Runtime},
@@ -99,6 +99,8 @@ pub fn handler(rt: &mut Runtime) {
 
     #[cfg(debug_assertions)]
     {
+        use iced_x86::code_asm::eax;
+
         use crate::debug::print_thread_message;
 
         let mut software_exception = rt.asm.create_label();
@@ -170,8 +172,10 @@ pub fn handler(rt: &mut Runtime) {
         utils::register::load(rt, r12, rax, *register);
 
         if *register == VMReg::Flags {
-            // mov [r15 + ...], eax
-            rt.asm.mov(ptr(r15 + *offset), eax).unwrap();
+            // Restore the flags to their native positions:
+            utils::register::unpack(rt, rax, rcx, rdx);
+            // mov [r15 + ...], ecx
+            rt.asm.mov(ptr(r15 + *offset), ecx).unwrap();
         } else {
             // mov [r15 + ...], rax
             rt.asm.mov(ptr(r15 + *offset), rax).unwrap();

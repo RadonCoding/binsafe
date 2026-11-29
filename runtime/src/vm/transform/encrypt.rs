@@ -3,7 +3,7 @@ use std::matches;
 use rand::Rng;
 
 use crate::runtime::Runtime;
-use crate::utils::invert_multiplier;
+use crate::utils::inverse;
 use crate::vm::bytecode::{VMReg, VMWidth};
 use crate::vm::encoders::branch::Branch;
 use crate::vm::encoders::discard::Discard;
@@ -64,12 +64,7 @@ impl Transform for Encrypt {
 
         operations.splice(
             0..0,
-            restore(
-                addend,
-                multiplier,
-                initializer,
-                invert_multiplier(initializer | 1),
-            ),
+            restore(addend, multiplier, initializer, inverse(initializer | 1)),
         );
 
         operations
@@ -122,9 +117,7 @@ fn restore(
         source,
     }));
 
-    let mut source = invert_multiplier(destination_multiplier)
-        .to_le_bytes()
-        .to_vec();
+    let mut source = inverse(destination_multiplier).to_le_bytes().to_vec();
     encrypt(&mut source, source_addend, source_multiplier);
     sequence.push(Box::new(LoadImmediate {
         width: VMWidth::Lower64,
@@ -366,7 +359,7 @@ fn transform(
                 }
             };
 
-            let inverse = invert_multiplier(factor);
+            let inverse = inverse(factor);
 
             encrypt(&mut source, *addend, *multiplier);
 

@@ -8,7 +8,7 @@ use crate::vm::encoders::{
 };
 use crate::vm::lifters::operation_width;
 
-pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
+pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     let destination_width = operation_width(instruction, 0);
     let source_register = VMReg::from(instruction.op1_register());
 
@@ -72,7 +72,7 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
             ];
             operations.push(Box::new(Block::skip(
                 VMLogic::SAND,
-                vec![VMCondition::cmp(Flag::Zero, 0)],
+                vec![VMCondition::cmp(mapper, Flag::Zero, 0)],
                 body,
             )));
         }

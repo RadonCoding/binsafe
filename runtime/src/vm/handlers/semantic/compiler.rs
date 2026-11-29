@@ -380,32 +380,39 @@ impl Lowering<'_> {
 
                 let dst = self.allocator.acquire(rt, &[], &[index]);
 
+                // mov ..., [r12 + ... * 8]
+                rt.asm.mov(dst, ptr(r12 + index * 8)).unwrap();
+
                 match width {
-                    VMWidth::Lower64 | VMWidth::SLower64 => {
-                        rt.asm.mov(dst, ptr(r12 + index * 8)).unwrap();
-                    }
+                    VMWidth::Lower64 | VMWidth::SLower64 => {}
                     VMWidth::Lower32 => {
-                        let destination =
-                            get_gpr32(register_of_size(dst.into(), 4).unwrap()).unwrap();
-                        rt.asm.mov(destination, ptr(r12 + index * 8)).unwrap();
+                        let src = get_gpr32(register_of_size(dst.into(), 4).unwrap()).unwrap();
+                        rt.asm.mov(src, src).unwrap();
                     }
                     VMWidth::Lower16 => {
-                        rt.asm.movzx(dst, word_ptr(r12 + index * 8)).unwrap();
+                        let src = get_gpr16(register_of_size(dst.into(), 2).unwrap()).unwrap();
+                        rt.asm.movzx(dst, src).unwrap();
                     }
                     VMWidth::Higher8 => {
-                        rt.asm.movzx(dst, byte_ptr(r12 + index * 8 + 0x1)).unwrap();
+                        rt.asm.shr(dst, 0x8).unwrap();
+                        let src = get_gpr8(register_of_size(dst.into(), 1).unwrap()).unwrap();
+                        rt.asm.movzx(dst, src).unwrap();
                     }
                     VMWidth::Lower8 => {
-                        rt.asm.movzx(dst, byte_ptr(r12 + index * 8)).unwrap();
+                        let src = get_gpr8(register_of_size(dst.into(), 1).unwrap()).unwrap();
+                        rt.asm.movzx(dst, src).unwrap();
                     }
                     VMWidth::SLower32 => {
-                        rt.asm.movsxd(dst, dword_ptr(r12 + index * 8)).unwrap();
+                        let src = get_gpr32(register_of_size(dst.into(), 4).unwrap()).unwrap();
+                        rt.asm.movsxd(dst, src).unwrap();
                     }
                     VMWidth::SLower16 => {
-                        rt.asm.movsx(dst, word_ptr(r12 + index * 8)).unwrap();
+                        let src = get_gpr16(register_of_size(dst.into(), 2).unwrap()).unwrap();
+                        rt.asm.movsx(dst, src).unwrap();
                     }
                     VMWidth::SLower8 => {
-                        rt.asm.movsx(dst, byte_ptr(r12 + index * 8)).unwrap();
+                        let src = get_gpr8(register_of_size(dst.into(), 1).unwrap()).unwrap();
+                        rt.asm.movsx(dst, src).unwrap();
                     }
                     _ => unreachable!(),
                 }
@@ -431,7 +438,7 @@ impl Lowering<'_> {
 
                 register::load(rt, r12, dst, VMReg::Flags);
 
-                let bit = flag.bit32().trailing_zeros() as i32;
+                let bit = rt.mapper.index(flag) as i32;
 
                 if bit > 0 {
                     rt.asm.shr(dst, bit).unwrap();
@@ -1430,15 +1437,15 @@ impl Lowering<'_> {
             }
             VMWidth::Lower16 => {
                 let source = get_gpr16(register_of_size(src.into(), 2).unwrap()).unwrap();
-                rt.asm.mov(ptr(r12 + index * 8), source).unwrap();
+                rt.asm.mov(word_ptr(r12 + index * 8), source).unwrap();
             }
             VMWidth::Higher8 => {
                 let source = get_gpr8(register_of_size(src.into(), 1).unwrap()).unwrap();
-                rt.asm.mov(ptr(r12 + index * 8 + 0x1), source).unwrap();
+                rt.asm.mov(byte_ptr(r12 + index * 8 + 0x1), source).unwrap();
             }
             VMWidth::Lower8 => {
                 let source = get_gpr8(register_of_size(src.into(), 1).unwrap()).unwrap();
-                rt.asm.mov(ptr(r12 + index * 8), source).unwrap();
+                rt.asm.mov(byte_ptr(r12 + index * 8), source).unwrap();
             }
             _ => unreachable!(),
         }
@@ -1776,8 +1783,8 @@ impl Lowering<'_> {
             self.allocator.copy_register(rt, value, dst);
             self.allocator.consume(value);
 
-            let bit = flag.bit32().trailing_zeros() as i32;
-            let mask = flag.bit32();
+            let bit = rt.mapper.index(flag) as i32;
+            let mask = 1u32 << bit;
 
             rt.asm
                 .and(dword_ptr(rbp - self.allocator.offset(Slot::Flags)), !mask)
@@ -1823,21 +1830,13 @@ impl Lowering<'_> {
                     )
                     .unwrap();
 
-                let target = self.allocator.acquire(rt, &[], &[selector, register]);
-                rt.asm
-                    .lea(target, ptr(r12 + rt.mapper.index(VMReg::Flags) as i32 * 8))
-                    .unwrap();
-
-                let skip = self
-                    .allocator
-                    .acquire(rt, &[], &[selector, register, target]);
-                rt.asm
-                    .lea(skip, ptr(rbp - self.allocator.offset(Slot::Flags)))
-                    .unwrap();
+                let current = self.allocator.acquire(rt, &[], &[selector, register]);
+                register::load(rt, r12, current, VMReg::Flags);
 
                 rt.asm.test(selector, selector).unwrap();
-                rt.asm.cmovz(target, skip).unwrap();
-                rt.asm.mov(ptr(target), register).unwrap();
+                rt.asm.cmovz(register, current).unwrap();
+
+                register::store(rt, r12, VMReg::Flags, register);
             }
         }
     }

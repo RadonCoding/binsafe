@@ -7,7 +7,7 @@ use iced_x86::{
 use runtime::vm::bytecode::{self, Flag, VMReg, VMVec};
 
 use crate::constants::{available, baseline, register, vector, IMMEDIATES};
-use crate::{decrypt_payload, encrypt_block, Difference, Executor, State};
+use crate::{Difference, Executor, State};
 
 macro_rules! define {
     ($($code:ident)+ $(,)?) => {
@@ -786,12 +786,12 @@ fn compare_memory(state: State, instructions: &[Instruction], memory: &mut [u8])
     memory.copy_from_slice(&baseline);
 
     let mut executor = Executor::new();
-    let lifted = bytecode::lift(instructions).unwrap();
+    let lifted = bytecode::lift(&mut executor.rt.mapper, instructions).unwrap();
     let transformed = bytecode::transform(&mut executor.rt, lifted, 0, false, None);
 
     let mut bytes = bytecode::assemble(&mut executor.rt, &transformed);
-    encrypt_block(&mut bytes);
-    decrypt_payload(&mut bytes);
+    executor.encrypt_block(&mut bytes);
+    executor.decrypt_payload(&mut bytes);
     let mut emulated = executor.run_virtual(state, &bytes);
 
     normalize(&mut native, &mut emulated, instructions);

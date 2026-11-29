@@ -1,4 +1,5 @@
 use crate::mapper::mapped;
+use crate::mapper::Mapper;
 use crate::runtime::Runtime;
 use crate::vm::encoders::Encode;
 use crate::vm::lifters::{
@@ -17,7 +18,6 @@ use core::panic;
 use iced_x86::{Instruction, Mnemonic, Register};
 use rand::RngCore;
 use std::any::Any;
-use strum_macros::EnumIter;
 
 mapped! {
     VMCode {
@@ -82,27 +82,42 @@ mapped! {
     }
 }
 
-#[repr(u8)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, EnumIter)]
-pub enum Flag {
-    Carry = 0,      // CF
-    Reserved1 = 1,  //
-    Parity = 2,     // PF
-    Auxiliary = 4,  // AF
-    Zero = 6,       // ZF
-    Sign = 7,       // SF
-    Trap = 8,       // TF
-    Interrupt = 9,  // IF
-    Direction = 10, // DF
-    Overflow = 11,  // OF
+mapped! {
+    Flag {
+        Carry,      // CF
+        Reserved1,  //
+        Parity,     // PF
+        Auxiliary,  // AF
+        Zero,       // ZF
+        Sign,       // SF
+        Trap,       // TF
+        Interrupt,  // IF
+        Direction,  // DF
+        Overflow,   // OF
+    }
 }
 
 impl Flag {
-    pub const fn bit32(self) -> u32 {
-        1 << self as u32
+    pub fn native(self) -> i32 {
+        match self {
+            Flag::Carry => 0,
+            Flag::Reserved1 => 1,
+            Flag::Parity => 2,
+            Flag::Auxiliary => 4,
+            Flag::Zero => 6,
+            Flag::Sign => 7,
+            Flag::Trap => 8,
+            Flag::Interrupt => 9,
+            Flag::Direction => 10,
+            Flag::Overflow => 11,
+        }
     }
 
-    pub const fn bit64(self) -> u64 {
+    pub fn bit32(self) -> u32 {
+        1u32 << self.native()
+    }
+
+    pub fn bit64(self) -> u64 {
         self.bit32() as u64
     }
 }
@@ -415,27 +430,27 @@ pub struct VMCondition {
 }
 
 impl VMCondition {
-    pub fn cmp(lhs: Flag, rhs: u8) -> VMCondition {
+    pub fn cmp(mapper: &mut Mapper, lhs: Flag, rhs: u8) -> VMCondition {
         VMCondition {
             test: VMTest::CMP,
-            lhs: lhs as u8,
+            lhs: mapper.index(lhs),
             rhs,
         }
     }
 
-    pub fn eq(lhs: Flag, rhs: Flag) -> VMCondition {
+    pub fn eq(mapper: &mut Mapper, lhs: Flag, rhs: Flag) -> VMCondition {
         VMCondition {
             test: VMTest::EQ,
-            lhs: lhs as u8,
-            rhs: rhs as u8,
+            lhs: mapper.index(lhs),
+            rhs: mapper.index(rhs),
         }
     }
 
-    pub fn neq(lhs: Flag, rhs: Flag) -> VMCondition {
+    pub fn neq(mapper: &mut Mapper, lhs: Flag, rhs: Flag) -> VMCondition {
         VMCondition {
             test: VMTest::NEQ,
-            lhs: lhs as u8,
-            rhs: rhs as u8,
+            lhs: mapper.index(lhs),
+            rhs: mapper.index(rhs),
         }
     }
 }
@@ -483,8 +498,8 @@ impl Phase {
     }
 }
 
-pub fn lift(instructions: &[Instruction]) -> Option<Vec<Box<dyn Encode>>> {
-    let mut output: Vec<Box<dyn Encode>> = Vec::new();
+pub fn lift(mapper: &mut Mapper, instructions: &[Instruction]) -> Option<Vec<Box<dyn Encode>>> {
+    let mut output = Vec::<Box<dyn Encode>>::new();
 
     for instruction in instructions {
         let operations = match instruction.mnemonic() {
@@ -506,7 +521,7 @@ pub fn lift(instructions: &[Instruction]) -> Option<Vec<Box<dyn Encode>>> {
             | Mnemonic::Js
             | Mnemonic::Jmp
             | Mnemonic::Call
-            | Mnemonic::Ret => branch::encode(instruction)?,
+            | Mnemonic::Ret => branch::encode(mapper, instruction)?,
             Mnemonic::Cmove
             | Mnemonic::Cmovne
             | Mnemonic::Cmova
@@ -522,7 +537,7 @@ pub fn lift(instructions: &[Instruction]) -> Option<Vec<Box<dyn Encode>>> {
             | Mnemonic::Cmovns
             | Mnemonic::Cmovo
             | Mnemonic::Cmovp
-            | Mnemonic::Cmovs => cmov::encode(instruction)?,
+            | Mnemonic::Cmovs => cmov::encode(mapper, instruction)?,
             Mnemonic::Add
             | Mnemonic::Sub
             | Mnemonic::Adc
@@ -597,7 +612,7 @@ pub fn lift(instructions: &[Instruction]) -> Option<Vec<Box<dyn Encode>>> {
             }
             Mnemonic::Xchg => xchg::encode(instruction)?,
             Mnemonic::Xadd => xadd::encode(instruction)?,
-            Mnemonic::Cmpxchg => cmpxchg::encode(instruction)?,
+            Mnemonic::Cmpxchg => cmpxchg::encode(mapper, instruction)?,
             Mnemonic::Lea => lea::encode(instruction)?,
             Mnemonic::Mov
             | Mnemonic::Movaps
@@ -627,7 +642,7 @@ pub fn lift(instructions: &[Instruction]) -> Option<Vec<Box<dyn Encode>>> {
             | Mnemonic::Setns
             | Mnemonic::Seto
             | Mnemonic::Setp
-            | Mnemonic::Sets => set::encode(instruction)?,
+            | Mnemonic::Sets => set::encode(mapper, instruction)?,
             Mnemonic::Rdtsc => rdtsc::encode(instruction)?,
             Mnemonic::Cpuid => cpuid::encode(instruction)?,
             Mnemonic::Nop | Mnemonic::Int | Mnemonic::Int3 | Mnemonic::Ud2 | Mnemonic::Pause => {

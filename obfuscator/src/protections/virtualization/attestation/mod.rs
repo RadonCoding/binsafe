@@ -89,7 +89,7 @@ fn delay(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
         (-10000i64) as u64,
     ));
     // NtDelayExecution
-    instructions.extend(invoke(VMReg::Rax));
+    instructions.extend(invoke(engine, VMReg::Rax));
 
     instructions.extend(release(0x30));
 
@@ -116,17 +116,17 @@ fn publish(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
     instructions.extend(add(None, None));
     instructions.extend(store_data_at(engine, DataDef::VmServiceBox, 0));
 
-    // Blind the fingerprint with the stamp and the opaque key:
+    // Blind the fingerprint with the scheduled stamp and the opaque key:
     instructions.extend(load_register(VMReg::Vp0));
-    instructions.extend(load_register(VMReg::Rax));
+    instructions.extend(register_lcg(engine, Some(VMReg::Rax)));
     instructions.extend(xor(None, None));
     instructions.extend(immediate(engine.rt.keys.opaque));
     instructions.extend(xor(None, None));
     instructions.extend(store_data_at(engine, DataDef::VmServiceBox, 8));
 
-    // Blind the hash with the stamp and the opaque key:
+    // Blind the hash with the scheduled stamp and the opaque key:
     instructions.extend(load_register(VMReg::Vp1));
-    instructions.extend(load_register(VMReg::Rax));
+    instructions.extend(register_lcg(engine, Some(VMReg::Rax)));
     instructions.extend(xor(None, None));
     instructions.extend(immediate(engine.rt.keys.opaque));
     instructions.extend(xor(None, None));
@@ -149,80 +149,76 @@ fn unlock(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
 
     // Retry until the snapshot is from a single, completed publication:
-    instructions.extend(repeat(
-        engine,
-        VMReg::Rax,
-        VMCondition::cmp(Flag::Zero, 0),
-        |engine| {
-            let mut body = Vec::<Box<dyn Encode>>::new();
+    let condition = VMCondition::cmp(&mut engine.rt.mapper, Flag::Zero, 0);
+    instructions.extend(repeat(engine, VMReg::Rax, condition, |engine| {
+        let mut body = Vec::<Box<dyn Encode>>::new();
 
-            // Read the sequence before the snapshot:
-            body.extend(load_data_at(
-                engine,
-                DataDef::VmServiceBox,
-                0,
-                VMWidth::Lower64,
-            ));
-            body.extend(store_register(VMReg::Rax));
+        // Read the sequence before the snapshot:
+        body.extend(load_data_at(
+            engine,
+            DataDef::VmServiceBox,
+            0,
+            VMWidth::Lower64,
+        ));
+        body.extend(store_register(VMReg::Rax));
 
-            // Recover the blinded fingerprint:
-            body.extend(load_data_at(
-                engine,
-                DataDef::VmServiceBox,
-                8,
-                VMWidth::Lower64,
-            ));
-            body.extend(store_register(VMReg::Vp0));
+        // Recover the blinded fingerprint:
+        body.extend(load_data_at(
+            engine,
+            DataDef::VmServiceBox,
+            8,
+            VMWidth::Lower64,
+        ));
+        body.extend(store_register(VMReg::Vp0));
 
-            // Recover the blinded hash:
-            body.extend(load_data_at(
-                engine,
-                DataDef::VmServiceBox,
-                16,
-                VMWidth::Lower64,
-            ));
-            body.extend(store_register(VMReg::Vp1));
+        // Recover the blinded hash:
+        body.extend(load_data_at(
+            engine,
+            DataDef::VmServiceBox,
+            16,
+            VMWidth::Lower64,
+        ));
+        body.extend(store_register(VMReg::Vp1));
 
-            // Read the publication stamp:
-            body.extend(load_data_at(
-                engine,
-                DataDef::VmServiceBox,
-                24,
-                VMWidth::Lower64,
-            ));
-            body.extend(store_register(VMReg::Rcx));
+        // Read the publication stamp:
+        body.extend(load_data_at(
+            engine,
+            DataDef::VmServiceBox,
+            24,
+            VMWidth::Lower64,
+        ));
+        body.extend(store_register(VMReg::Rcx));
 
-            // Read the sequence after the snapshot:
-            body.extend(load_data_at(
-                engine,
-                DataDef::VmServiceBox,
-                0,
-                VMWidth::Lower64,
-            ));
-            body.extend(store_register(VMReg::Rdx));
+        // Read the sequence after the snapshot:
+        body.extend(load_data_at(
+            engine,
+            DataDef::VmServiceBox,
+            0,
+            VMWidth::Lower64,
+        ));
+        body.extend(store_register(VMReg::Rdx));
 
-            // Fail the check while the sequence changed or was mid-publish:
-            body.extend(xor(Some(VMReg::Rax), Some(VMReg::Rdx)));
-            body.extend(immediate(1));
-            body.extend(and(Some(VMReg::Rax), None));
-            body.extend(or(None, None));
-            body.extend(store_register(VMReg::Rax));
+        // Fail the check while the sequence changed or was mid-publish:
+        body.extend(xor(Some(VMReg::Rax), Some(VMReg::Rdx)));
+        body.extend(immediate(1));
+        body.extend(and(Some(VMReg::Rax), None));
+        body.extend(or(None, None));
+        body.extend(store_register(VMReg::Rax));
 
-            body
-        },
-    ));
+        body
+    }));
 
-    // Unblind the fingerprint with the publication stamp and the opaque key:
+    // Unblind the fingerprint with the scheduled stamp and the opaque key:
     instructions.extend(load_register(VMReg::Vp0));
-    instructions.extend(load_register(VMReg::Rcx));
+    instructions.extend(register_lcg(engine, Some(VMReg::Rcx)));
     instructions.extend(xor(None, None));
     instructions.extend(immediate(engine.rt.keys.opaque));
     instructions.extend(xor(None, None));
     instructions.extend(store_register(VMReg::Vp0));
 
-    // Unblind the hash with the publication stamp and the opaque key:
+    // Unblind the hash with the scheduled stamp and the opaque key:
     instructions.extend(load_register(VMReg::Vp1));
-    instructions.extend(load_register(VMReg::Rcx));
+    instructions.extend(register_lcg(engine, Some(VMReg::Rcx)));
     instructions.extend(xor(None, None));
     instructions.extend(immediate(engine.rt.keys.opaque));
     instructions.extend(xor(None, None));
@@ -248,28 +244,23 @@ fn correct(engine: &mut Engine, secret: u64, expected: u64) -> Vec<Box<dyn Encod
     instructions.extend(sub(Some(VMReg::Vg0), Some(VMReg::Rax)));
     instructions.extend(store_register(VMReg::Rcx));
 
-    instructions.extend(skip(
-        engine,
-        VMReg::Rcx,
-        VMCondition::cmp(Flag::Zero, 0),
-        |engine| immediate(engine.rt.keys.initializer),
-    ));
+    let condition = VMCondition::cmp(&mut engine.rt.mapper, Flag::Zero, 0);
+    instructions.extend(skip(engine, VMReg::Rcx, condition, |engine| {
+        immediate(engine.rt.keys.initializer)
+    }));
 
-    instructions.extend(skip(
-        engine,
-        VMReg::Rcx,
-        VMCondition::cmp(Flag::Zero, 1),
-        |_| {
-            load_memory(
-                VMReg::Vg0,
-                VMReg::None,
-                1,
-                -0xA,
-                VMSeg::None,
-                VMWidth::Lower64,
-            )
-        },
-    ));
+    let condition = VMCondition::cmp(&mut engine.rt.mapper, Flag::Zero, 1);
+
+    instructions.extend(skip(engine, VMReg::Rcx, condition, |_| {
+        load_memory(
+            VMReg::Vg0,
+            VMReg::None,
+            1,
+            -0xA,
+            VMSeg::None,
+            VMWidth::Lower64,
+        )
+    }));
 
     instructions.extend(load_register(VMReg::Vp0));
     instructions.extend(immediate(correction));

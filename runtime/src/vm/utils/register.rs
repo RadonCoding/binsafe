@@ -1,9 +1,71 @@
-use crate::{runtime::Runtime, vm::bytecode::VMReg};
+use crate::{
+    mapper::Mappable,
+    runtime::Runtime,
+    vm::bytecode::{Flag, VMReg},
+};
 
 use iced_x86::code_asm::{
     asm_traits::{CodeAsmAdd, CodeAsmCmp, CodeAsmImul2, CodeAsmMov, CodeAsmSub},
     ptr, qword_ptr, AsmMemoryOperand, AsmRegister64, CodeAssembler,
 };
+
+pub fn pack(rt: &mut Runtime, src: AsmRegister64, dst: AsmRegister64, tmp: AsmRegister64) {
+    // xor ..., ...
+    rt.asm.xor(dst, dst).unwrap();
+
+    for &flag in Flag::VARIANTS {
+        let from = flag.native();
+        let to = rt.mapper.index(flag) as i32;
+
+        // mov ..., ...
+        rt.asm.mov(tmp, src).unwrap();
+
+        if from > 0 {
+            // shr ..., ...
+            rt.asm.shr(tmp, from).unwrap();
+        }
+
+        // and ..., 0x1
+        rt.asm.and(tmp, 0x1).unwrap();
+
+        if to > 0 {
+            // shl ..., ...
+            rt.asm.shl(tmp, to).unwrap();
+        }
+
+        // or ..., ...
+        rt.asm.or(dst, tmp).unwrap();
+    }
+}
+
+pub fn unpack(rt: &mut Runtime, src: AsmRegister64, dst: AsmRegister64, tmp: AsmRegister64) {
+    // xor ..., ...
+    rt.asm.xor(dst, dst).unwrap();
+
+    for &flag in Flag::VARIANTS {
+        let from = rt.mapper.index(flag) as i32;
+        let to = flag.native();
+
+        // mov ..., ...
+        rt.asm.mov(tmp, src).unwrap();
+
+        if from > 0 {
+            // shr ..., ...
+            rt.asm.shr(tmp, from).unwrap();
+        }
+
+        // and ..., 0x1
+        rt.asm.and(tmp, 0x1).unwrap();
+
+        if to > 0 {
+            // shl ..., ...
+            rt.asm.shl(tmp, to).unwrap();
+        }
+
+        // or ..., ...
+        rt.asm.or(dst, tmp).unwrap();
+    }
+}
 
 pub fn load<T>(rt: &mut Runtime, base: AsmRegister64, dst: T, src: VMReg)
 where

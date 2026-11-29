@@ -1,5 +1,5 @@
 use rand::Rng;
-use runtime::{VM_CIPHER_ROUNDS, VM_INTEGRITY_QWORD};
+use runtime::VM_CIPHER_ROUNDS;
 
 pub const HEADER_SIZE: usize = size_of::<u32>();
 pub const TRAILER_SIZE: usize = size_of::<u8>() + size_of::<u8>();
@@ -33,8 +33,12 @@ impl Cipher {
         Self { multiplier, addend }
     }
 
+    fn integrity(&self) -> u64 {
+        self.multiplier.rotate_left(32) ^ self.addend
+    }
+
     pub fn encrypt_block(&self, block: &mut Vec<u8>, key: u64, secret: u64) {
-        let length = prepare_block(block);
+        let length = prepare_block(block, self.integrity());
         finalize_encrypt(block, length);
         self.encrypt_payload(block, key, secret);
     }
@@ -83,7 +87,7 @@ impl Cipher {
                     .try_into()
                     .unwrap()
             ),
-            VM_INTEGRITY_QWORD
+            self.integrity()
         );
 
         finalize_decrypt(block);
@@ -116,10 +120,10 @@ pub fn derive_key(bytes: &[u8]) -> u64 {
     u64::from_le_bytes(bytes[start..end].try_into().unwrap())
 }
 
-fn align_payload(block: &mut Vec<u8>) {
+fn align_payload(block: &mut Vec<u8>, integrity: u64) {
     let mut rng = rand::thread_rng();
 
-    block.extend(VM_INTEGRITY_QWORD.to_le_bytes());
+    block.extend(integrity.to_le_bytes());
 
     while block.len() % 8 != 0 {
         block.push(rng.gen::<u8>());
@@ -136,9 +140,9 @@ fn finalize_decrypt(block: &mut [u8]) {
     block[block.len() - TRAILER_SIZE] = DECRYPTED;
 }
 
-fn prepare_block(block: &mut Vec<u8>) -> u32 {
+fn prepare_block(block: &mut Vec<u8>, integrity: u64) -> u32 {
     let length = TryInto::<u32>::try_into(block.len()).unwrap();
-    align_payload(block);
+    align_payload(block, integrity);
     length
 }
 
