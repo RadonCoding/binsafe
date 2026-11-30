@@ -202,22 +202,18 @@ impl Executor {
         self.rt.asm.mov(r12, ptr(0x1480 + r12d * 8).gs()).unwrap();
 
         for (&register, &value) in &state.registers {
+            let offset = self.rt.mapper.index(register) as i32 * 8;
+
             // mov rax, ...
             self.rt.asm.mov(rax, value).unwrap();
 
             if register == VMReg::Flags {
                 register::pack(&mut self.rt, rax, rcx, rdx);
                 // mov [r12 + ...], rcx
-                self.rt
-                    .asm
-                    .mov(ptr(r12 + self.rt.mapper.index(register) as i32 * 8), rcx)
-                    .unwrap();
+                self.rt.asm.mov(ptr(r12 + offset), rcx).unwrap();
             } else {
                 // mov [r12 + ...], rax
-                self.rt
-                    .asm
-                    .mov(ptr(r12 + self.rt.mapper.index(register) as i32 * 8), rax)
-                    .unwrap();
+                self.rt.asm.mov(ptr(r12 + offset), rax).unwrap();
             }
         }
 

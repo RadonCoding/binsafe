@@ -1,5 +1,5 @@
 use rand::Rng;
-use runtime::VM_CIPHER_ROUNDS;
+use runtime::{VM_CIPHER_ROUNDS, VM_INTEGRITY_QWORD};
 
 pub const HEADER_SIZE: usize = size_of::<u32>();
 pub const TRAILER_SIZE: usize = size_of::<u8>() + size_of::<u8>();
@@ -33,12 +33,8 @@ impl Cipher {
         Self { multiplier, addend }
     }
 
-    fn integrity(&self) -> u64 {
-        self.multiplier.rotate_left(32) ^ self.addend
-    }
-
     pub fn encrypt_block(&self, block: &mut Vec<u8>, key: u64, secret: u64) {
-        let length = prepare_block(block, self.integrity());
+        let length = prepare_block(block, VM_INTEGRITY_QWORD);
         finalize_encrypt(block, length);
         self.encrypt_payload(block, key, secret);
     }
@@ -87,7 +83,7 @@ impl Cipher {
                     .try_into()
                     .unwrap()
             ),
-            self.integrity()
+            VM_INTEGRITY_QWORD
         );
 
         finalize_decrypt(block);

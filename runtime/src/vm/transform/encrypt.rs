@@ -158,7 +158,7 @@ fn walk(
 
     let mut position = 0;
 
-    let mut skip = rng.gen_range(0..=8);
+    let mut skip = 1;
 
     while i < operations.len() {
         trace.push((*addend, *multiplier));
@@ -212,7 +212,7 @@ fn walk(
             skip -= 1;
 
             if !operations[i].is_branch() {
-                if skip == 0 {
+                if skip <= 0 {
                     let sequence = transform(addend, multiplier, !flags[position], rng);
                     let length = sequence.len();
                     operations.splice(i + 1..i + 1, sequence);
@@ -223,7 +223,7 @@ fn walk(
 
                     i += length;
 
-                    skip = rng.gen_range(0..=8);
+                    skip = rng.gen_range(1..=2);
                 }
             }
         }
