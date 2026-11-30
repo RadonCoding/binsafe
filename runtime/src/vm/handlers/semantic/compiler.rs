@@ -937,6 +937,26 @@ impl Lowering<'_> {
 
                 Reference::Value(Slot::Node(slot(nodes, value)))
             }
+            &Node::Reciprocal(value) => {
+                let value = self.compile_node(rt, value, width);
+
+                let pinned = pinned(&[value]);
+
+                let dst = self.allocator.acquire(rt, &pinned, &[]);
+                self.allocator.copy_register(rt, value, dst);
+                self.allocator.consume(value);
+
+                let dst32 = get_gpr32(register_of_size(dst.into(), 4).unwrap()).unwrap();
+
+                rt.asm.movd(xmm0, dst32).unwrap();
+                rt.asm.rcpss(xmm0, xmm0).unwrap();
+                rt.asm.movd(dst32, xmm0).unwrap();
+
+                let tmp = self.allocator.temporary();
+                self.allocator.replace_register(dst, tmp, true);
+
+                Reference::Value(tmp)
+            }
             &Node::Cpuid(leaf, subleaf) => {
                 if self.compiled.insert(value.node) {
                     let base = slot(

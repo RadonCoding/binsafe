@@ -99,6 +99,7 @@ impl Rewriter {
             &Node::Unary(operator, value) => Node::Unary(operator, self.value(value)),
             &Node::Extend(value, width) => Node::Extend(self.value(value), width),
             &Node::PackedByteMask(value) => Node::PackedByteMask(self.value(value)),
+            &Node::Reciprocal(value) => Node::Reciprocal(self.value(value)),
             &Node::Binary(operator, first, second) => {
                 Node::Binary(operator, self.value(first), self.value(second))
             }

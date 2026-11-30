@@ -11,6 +11,12 @@ const HYPERVISOR_VENDOR_LEAF: u32 = 0x4000_0000;
 // Shifts out timing variations below CPUID's ~32 cycles
 const CPUID_TIMING_SHIFT: u64 = 5;
 
+// RCPSS of 3.0f (0x40400000); its reciprocal needs more than a 12-bit mantissa
+const RECIPROCAL_PROBE_INPUT: u32 = 0x4040_0000;
+
+// Low mantissa bits a hardware 12-bit approximation always leaves zero
+const RECIPROCAL_MANTISSA_MASK: u64 = 0xFFF;
+
 pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>> {
     let mut b = Vec::<Box<dyn Encode>>::new();
 
@@ -55,6 +61,12 @@ pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>>
     b.extend(sub(None, None));
     b.extend(discard());
     b.extend(flag(engine, Flag::Carry));
+    b.extend(accumulate_immediate(engine, VMReg::Vp0, None, 0, expected));
+
+    // Corrupt the fingerprint when RCPSS carries more than a hardware 12-bit mantissa:
+    b.extend(reciprocal(RECIPROCAL_PROBE_INPUT));
+    b.extend(immediate(RECIPROCAL_MANTISSA_MASK));
+    b.extend(and(None, None));
     b.extend(accumulate_immediate(engine, VMReg::Vp0, None, 0, expected));
 
     b

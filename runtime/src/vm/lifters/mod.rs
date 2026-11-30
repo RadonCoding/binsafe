@@ -17,6 +17,7 @@ pub mod cmov;
 pub mod cmpxchg;
 pub mod convert;
 pub mod cpuid;
+pub mod reciprocal;
 pub mod divide;
 pub mod extend;
 pub mod integer;

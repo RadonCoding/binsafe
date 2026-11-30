@@ -16,6 +16,7 @@ use runtime::vm::encoders::mul::Mul;
 use runtime::vm::encoders::or::Or;
 use runtime::vm::encoders::pop::Pop;
 use runtime::vm::encoders::push::Push;
+use runtime::vm::encoders::reciprocal::Reciprocal;
 use runtime::vm::encoders::shl::Shl;
 use runtime::vm::encoders::shr::Shr;
 use runtime::vm::encoders::store_memory::StoreMemory;
@@ -306,6 +307,13 @@ pub fn cpuid(leaf: u32, subleaf: u32) -> Vec<Box<dyn Encode>> {
     instructions.extend(immediate(leaf as u64));
     instructions.extend(immediate(subleaf as u64));
     instructions.push(Box::new(Cpuid::new()));
+    instructions
+}
+
+pub fn reciprocal(value: u32) -> Vec<Box<dyn Encode>> {
+    let mut instructions = Vec::<Box<dyn Encode>>::new();
+    instructions.extend(immediate(value as u64));
+    instructions.push(Box::new(Reciprocal::new()));
     instructions
 }
 

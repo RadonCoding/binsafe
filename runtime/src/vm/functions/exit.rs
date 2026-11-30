@@ -6,8 +6,8 @@ use crate::{
 };
 
 pub fn build(rt: &mut Runtime) {
-    let mut no_branch = rt.asm.create_label();
-    let mut restore_flags = rt.asm.create_label();
+    let mut fallthrough = rt.asm.create_label();
+    let mut restore = rt.asm.create_label();
 
     // mov rsp, [r12 + ...]
     register::load(rt, r12, rsp, VMReg::Rsp);
@@ -21,20 +21,20 @@ pub fn build(rt: &mut Runtime) {
     register::cmp_with_native(rt, r12, VMReg::NBranch, 0x0);
 
     // je ...
-    rt.asm.je(no_branch).unwrap();
+    rt.asm.je(fallthrough).unwrap();
 
     // push [r12 + ...]
     register::push(rt, r12, VMReg::NBranch);
     // jmp ...
-    rt.asm.jmp(restore_flags).unwrap();
+    rt.asm.jmp(restore).unwrap();
 
-    rt.asm.set_label(&mut no_branch).unwrap();
+    rt.asm.set_label(&mut fallthrough).unwrap();
     {
         // push [r12 + ...]
         register::push(rt, r12, VMReg::NExit);
     }
 
-    rt.asm.set_label(&mut restore_flags).unwrap();
+    rt.asm.set_label(&mut restore).unwrap();
     {
         // mov rax, [r12 + ...]
         register::load(rt, r12, rax, VMReg::Flags);
@@ -45,19 +45,19 @@ pub fn build(rt: &mut Runtime) {
         rt.asm.push(rcx).unwrap();
         // popfq
         rt.asm.popfq().unwrap();
+
+        // call ...
+        rt.asm
+            .call(rt.function_labels[&FnDef::VmVectorsRestore])
+            .unwrap();
+        // call ...
+        rt.asm
+            .call(rt.function_labels[&FnDef::VmRegistersRestore])
+            .unwrap();
+
+        // mov r12, [r12 + ...]
+        register::load(rt, r12, r12, VMReg::R12);
     }
-
-    // call ...
-    rt.asm
-        .call(rt.function_labels[&FnDef::VmVectorsRestore])
-        .unwrap();
-    // call ...
-    rt.asm
-        .call(rt.function_labels[&FnDef::VmRegistersRestore])
-        .unwrap();
-
-    // mov r12, [r12 + ...]
-    register::load(rt, r12, r12, VMReg::R12);
 
     // ret
     rt.asm.ret().unwrap();

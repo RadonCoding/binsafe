@@ -4,7 +4,8 @@ use crate::runtime::Runtime;
 use crate::vm::encoders::Encode;
 use crate::vm::lifters::{
     arithmetic, branch, bsr, bswap, bt, cmov, cmpxchg, convert, cpuid, divide, extend, integer,
-    lea, multiply, pcmpeqb, pmovskb, rdtsc, scalar, set, stack, transfer, tzcnt, xadd, xchg,
+    lea, multiply, pcmpeqb, pmovskb, rdtsc, reciprocal, scalar, set, stack, transfer, tzcnt, xadd,
+    xchg,
 };
 use crate::vm::snapshot::Snapshots;
 use crate::vm::transform::encrypt::Encrypt;
@@ -78,6 +79,7 @@ mapped! {
         // Special
         Timestamp,
         Cpuid,
+        Reciprocal,
         Compound
     }
 }
@@ -644,6 +646,7 @@ pub fn lift(mapper: &mut Mapper, instructions: &[Instruction]) -> Option<Vec<Box
             | Mnemonic::Setp
             | Mnemonic::Sets => set::encode(mapper, instruction)?,
             Mnemonic::Rdtsc => rdtsc::encode(instruction)?,
+            Mnemonic::Rcpss => reciprocal::encode(instruction)?,
             Mnemonic::Cpuid => cpuid::encode(instruction)?,
             Mnemonic::Nop | Mnemonic::Int | Mnemonic::Int3 | Mnemonic::Ud2 | Mnemonic::Pause => {
                 continue

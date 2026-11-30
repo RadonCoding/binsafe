@@ -98,6 +98,7 @@ pub enum Node {
     LoadVector,
     Vector(Vector, Value, Value),
     PackedByteMask(Value),
+    Reciprocal(Value),
 }
 
 #[derive(Debug, Clone)]
@@ -175,7 +176,8 @@ impl Node {
             | &Node::LoadMemory(value)
             | &Node::Unary(_, value)
             | &Node::Extend(value, _)
-            | &Node::PackedByteMask(value) => vec![value],
+            | &Node::PackedByteMask(value)
+            | &Node::Reciprocal(value) => vec![value],
             &Node::Binary(_, first, second)
             | &Node::Shift(_, first, second)
             | &Node::Compare(_, first, second)

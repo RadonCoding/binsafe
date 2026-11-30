@@ -403,6 +403,10 @@ impl Builder {
         (results[0], results[1])
     }
 
+    pub fn reciprocal(&self, value: Value) -> Value {
+        self.define(Node::Reciprocal(value))[0]
+    }
+
     pub fn select(&self, selector: Value, build: impl FnOnce(&mut Select)) -> Value {
         let result = self.local();
 

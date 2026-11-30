@@ -19,6 +19,7 @@ pub mod byte_swap;
 pub mod compare_exchange;
 pub mod compound;
 pub mod cpuid;
+pub mod reciprocal;
 pub mod discard;
 pub mod div;
 pub mod exchange;

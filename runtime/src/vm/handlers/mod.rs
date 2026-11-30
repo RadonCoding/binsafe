@@ -12,6 +12,7 @@ pub mod byte_swap;
 pub mod compare_exchange;
 pub mod compound;
 pub mod cpuid;
+pub mod reciprocal;
 pub mod discard;
 pub mod div;
 pub mod exchange;
@@ -107,6 +108,7 @@ pub fn handler(op: VMCode) -> FnDef {
         VMCode::VectorDiv => FnDef::VmHandlerVectorDiv,
         VMCode::Timestamp => FnDef::VmHandlerTimestamp,
         VMCode::Cpuid => FnDef::VmHandlerCpuid,
+        VMCode::Reciprocal => FnDef::VmHandlerReciprocal,
         VMCode::Compound => FnDef::VmHandlerCompound,
     }
 }
@@ -163,6 +165,7 @@ pub fn operation(rt: &mut Runtime, op: VMCode) -> Option<Operation> {
         VMCode::VectorDiv => vector_div::operation(),
         VMCode::Timestamp => timestamp::operation(),
         VMCode::Cpuid => cpuid::operation(),
+        VMCode::Reciprocal => reciprocal::operation(),
         VMCode::Compound => compound::operation(rt),
     })
 }

@@ -91,6 +91,7 @@ mapped! {
         VmHandlerVectorDiv,
         VmHandlerTimestamp,
         VmHandlerCpuid,
+        VmHandlerReciprocal,
         VmHandlerCompound,
         /* VM VEH */
         VmVehInitialize,
@@ -895,6 +896,7 @@ impl Runtime {
             (FnDef::VmHandlerTimestamp, vm::handlers::timestamp::build),
             (FnDef::VmHandlerCompound, vm::handlers::compound::build),
             (FnDef::VmHandlerCpuid, vm::handlers::cpuid::build),
+            (FnDef::VmHandlerReciprocal, vm::handlers::reciprocal::build),
             (FnDef::VmVehInitialize, vm::functions::veh::initialize),
             (FnDef::VmLoader, vm::functions::loader::build),
             (FnDef::Hash, functions::hash::build),
