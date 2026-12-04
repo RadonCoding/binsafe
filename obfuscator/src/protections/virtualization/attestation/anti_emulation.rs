@@ -11,7 +11,7 @@ const HYPERVISOR_VENDOR_LEAF: u32 = 0x4000_0000;
 // Shifts out timing variations below CPUID's ~32 cycles
 const CPUID_TIMING_SHIFT: u64 = 5;
 
-// RCPSS of 3.0f (0x40400000); its reciprocal needs more than a 12-bit mantissa
+// RCPSS of 3.0f (0x40400000) its reciprocal needs more than a 12-bit mantissa
 const RECIPROCAL_PROBE_INPUT: u32 = 0x4040_0000;
 
 // Low mantissa bits a hardware 12-bit approximation always leaves zero

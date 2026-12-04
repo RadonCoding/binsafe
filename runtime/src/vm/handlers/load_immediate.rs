@@ -2,7 +2,7 @@ use crate::{
     runtime::Runtime,
     vm::{
         bytecode::VMWidth,
-        handlers::semantic::{self, builder, Operation},
+        handlers::semantic::{self, builder, Program},
     },
 };
 
@@ -17,15 +17,18 @@ const WIDTHS: [VMWidth; 8] = [
     VMWidth::SLower8,
 ];
 
-pub fn operation(rt: &mut Runtime) -> Operation {
+pub fn operation(rt: &mut Runtime) -> Program {
     let keys = WIDTHS.map(|width| rt.mapper.index(width) as u64);
 
     builder::build(|b| {
-        b.outputs(vec![b.select(b.read(VMWidth::Lower8), |s| {
-            for (width, key) in WIDTHS.into_iter().zip(keys) {
-                s.on(vec![key], move |b| b.immediate(width));
-            }
-        })]);
+        b.outputs(
+            vec![b.select(b.read(VMWidth::Lower8), |s| {
+                for (width, key) in WIDTHS.into_iter().zip(keys) {
+                    s.on(vec![key], move |b| b.immediate(width));
+                }
+            })],
+            VMWidth::Lower64,
+        );
     })
 }
 

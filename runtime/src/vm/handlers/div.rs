@@ -2,26 +2,30 @@ use crate::{
     runtime::Runtime,
     vm::{
         bytecode::VMWidth,
-        handlers::semantic::{self, builder, Operation},
+        handlers::semantic::{self, builder, Program},
     },
 };
 
-pub fn operation() -> Operation {
+pub fn operation() -> Program {
     builder::build(|b| {
-        b.widths(&[
-            VMWidth::Lower64,
-            VMWidth::Lower32,
-            VMWidth::Lower16,
-            VMWidth::Lower8,
-            VMWidth::SLower64,
-            VMWidth::SLower32,
-            VMWidth::SLower16,
-            VMWidth::SLower8,
-        ]);
+        b.widths(
+            &[
+                VMWidth::Lower64,
+                VMWidth::Lower32,
+                VMWidth::Lower16,
+                VMWidth::Lower8,
+                VMWidth::SLower64,
+                VMWidth::SLower32,
+                VMWidth::SLower16,
+                VMWidth::SLower8,
+            ],
+            |width| {
+                let (quotient, remainder) =
+                    b.div(b.input(0, width), b.input(1, width), b.input(2, width), width);
 
-        let (quotient, remainder) = b.div(b.input(0), b.input(1), b.input(2));
-
-        b.outputs(vec![remainder, quotient]);
+                b.outputs(vec![remainder, quotient], width);
+            },
+        );
     })
 }
 

@@ -289,6 +289,7 @@ impl Allocator {
             .unwrap();
 
         self.spill_vector(rt, register);
+
         register
     }
 

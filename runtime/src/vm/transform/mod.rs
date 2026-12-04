@@ -10,8 +10,8 @@ use crate::vm::{
     encoders::{Effect, Encode},
 };
 
-pub mod encrypt;
 pub mod fuse;
+pub mod immediate;
 pub mod mutation;
 pub mod peephole;
 pub mod permute;

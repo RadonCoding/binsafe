@@ -28,9 +28,11 @@ pub enum Binary {
     Add,
     Sub,
     Mul,
+    Div,
     And,
     Or,
     Xor,
+    AndNot,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,18 +50,6 @@ pub enum Compare {
     LessThan,
     GreaterThan,
     BitSet,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Vector {
-    Add,
-    Sub,
-    Mul,
-    Div,
-    And,
-    Or,
-    Xor,
-    AndNot,
     PackedByteEqual,
 }
 
@@ -71,43 +61,43 @@ pub struct Value {
 
 #[derive(Debug, Clone)]
 pub enum Node {
-    Input(usize),
-    Immediate(u64),
-    Register(Register),
+    Input(usize, VMWidth),
+    Immediate(u64, VMWidth),
+    Register(Register, VMWidth),
     Local(usize),
     Flag(Flag),
     Segment,
-    SignBit,
-    BitSize,
-    ByteMask(usize),
-    Memory(Value),
-    LoadMemory(Value),
-    Unary(Unary, Value),
-    Binary(Binary, Value, Value),
-    Shift(Shift, Value, Value),
-    Compare(Compare, Value, Value),
-    Bsr(Value, Value),
+    SignBit(VMWidth),
+    BitSize(VMWidth),
+    ByteMask(usize, VMWidth),
+    Memory(Value, VMWidth),
+    LoadMemory(Value, VMWidth),
+    Unary(Unary, Value, VMWidth),
+    Binary(Binary, Value, Value, VMWidth),
+    Shift(Shift, Value, Value, VMWidth),
+    Compare(Compare, Value, Value, VMWidth),
+    Bsr(Value, Value, VMWidth),
     Extend(Value, VMWidth),
-    WideMul(Value, Value),
-    Div(Value, Value, Value),
+    WideMul(Value, Value, VMWidth),
+    Div(Value, Value, Value, VMWidth),
     Cpuid(Value, Value),
     Timestamp,
-    Exchange(Value, Value),
-    ExchangeAdd(Value, Value),
-    CompareExchange(Value, Value, Value),
-    LoadVector,
-    Vector(Vector, Value, Value),
-    PackedByteMask(Value),
-    Reciprocal(Value),
+    Exchange(Value, Value, VMWidth),
+    ExchangeAdd(Value, Value, VMWidth),
+    CompareExchange(Value, Value, Value, VMWidth),
+    LoadVector(VMWidth),
+    Broadcast(Value, VMWidth),
+    PackedByteMask(Value, VMWidth),
+    Reciprocal(Value, VMWidth),
 }
 
 #[derive(Debug, Clone)]
 pub enum Statement {
-    WriteRegister(Register, Value),
-    WriteMemory(Value, Value),
-    StoreMemory(Value, Value),
-    StoreMerge(Value),
-    StoreExtend(Value),
+    WriteRegister(Register, Value, VMWidth),
+    WriteMemory(Value, Value, VMWidth),
+    StoreMemory(Value, Value, VMWidth),
+    StoreMerge(Value, VMWidth),
+    StoreExtend(Value, VMWidth),
     Assign(usize, Value),
     Read(usize, VMWidth),
     Advance(Value),
@@ -131,8 +121,13 @@ pub struct Operation {
     pub nodes: Vec<Node>,
     pub statements: Vec<Statement>,
     pub flags: Flags,
-    pub outputs: Option<Vec<Value>>,
+    pub outputs: Option<Vec<(Value, VMWidth)>>,
+}
+
+#[derive(Debug)]
+pub struct Program {
     pub widths: &'static [VMWidth],
+    pub variants: Vec<Operation>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -161,33 +156,34 @@ impl Node {
 
     fn operands(&self) -> Vec<Value> {
         match self {
-            Node::Input(_)
-            | Node::Immediate(_)
-            | Node::Register(_)
+            Node::Input(..)
+            | Node::Immediate(..)
+            | Node::Register(..)
             | Node::Local(_)
             | Node::Flag(_)
             | Node::Segment
-            | Node::SignBit
-            | Node::BitSize
-            | Node::ByteMask(_)
+            | Node::SignBit(_)
+            | Node::BitSize(_)
+            | Node::ByteMask(..)
             | Node::Timestamp
-            | Node::LoadVector => vec![],
-            &Node::Memory(value)
-            | &Node::LoadMemory(value)
-            | &Node::Unary(_, value)
+            | Node::LoadVector(_) => vec![],
+            &Node::Memory(value, _)
+            | &Node::LoadMemory(value, _)
+            | &Node::Unary(_, value, _)
             | &Node::Extend(value, _)
-            | &Node::PackedByteMask(value)
-            | &Node::Reciprocal(value) => vec![value],
-            &Node::Binary(_, first, second)
-            | &Node::Shift(_, first, second)
-            | &Node::Compare(_, first, second)
-            | &Node::Bsr(first, second)
-            | &Node::WideMul(first, second)
+            | &Node::Broadcast(value, _)
+            | &Node::PackedByteMask(value, _)
+            | &Node::Reciprocal(value, _) => vec![value],
+            &Node::Binary(_, first, second, _)
+            | &Node::Shift(_, first, second, _)
+            | &Node::Compare(_, first, second, _)
+            | &Node::Bsr(first, second, _)
+            | &Node::WideMul(first, second, _)
             | &Node::Cpuid(first, second)
-            | &Node::Exchange(first, second)
-            | &Node::ExchangeAdd(first, second)
-            | &Node::Vector(_, first, second) => vec![first, second],
-            &Node::Div(first, second, third) | &Node::CompareExchange(first, second, third) => {
+            | &Node::Exchange(first, second, _)
+            | &Node::ExchangeAdd(first, second, _) => vec![first, second],
+            &Node::Div(first, second, third, _)
+            | &Node::CompareExchange(first, second, third, _) => {
                 vec![first, second, third]
             }
         }
@@ -198,7 +194,7 @@ impl Operation {
     fn operands(&self) -> usize {
         let mut value = 0;
         for node in &self.nodes {
-            if let &Node::Input(index) = node {
+            if let &Node::Input(index, _) = node {
                 value = value.max(index + 1);
             }
         }
@@ -250,11 +246,11 @@ impl Operation {
     fn result(&self, value: Value) -> usize {
         let node = &self.nodes[value.node];
         match node {
-            Node::Input(_)
-            | Node::Immediate(_)
-            | Node::SignBit
-            | Node::BitSize
-            | Node::ByteMask(_) => 0,
+            Node::Input(..)
+            | Node::Immediate(..)
+            | Node::SignBit(_)
+            | Node::BitSize(_)
+            | Node::ByteMask(..) => 0,
             _ if node.results() > 1 => 0,
             _ => 1,
         }
@@ -326,62 +322,27 @@ impl Operation {
         }
 
         if let Some(outputs) = &self.outputs {
-            for &value in outputs {
+            for &(value, _) in outputs {
                 peak = peak.max(self.pressure(value, &mut done));
             }
         }
 
         peak
     }
-
-    fn pointers(&self) -> HashSet<usize> {
-        let mut set = HashSet::new();
-
-        let mut address = |value: Value| {
-            if let Node::Input(index) = self.nodes[value.node] {
-                set.insert(index);
-            }
-        };
-
-        for node in &self.nodes {
-            if let &Node::Memory(value) | &Node::LoadMemory(value) = node {
-                address(value);
-            }
-        }
-
-        fn walk(statements: &[Statement], address: &mut impl FnMut(Value)) {
-            for statement in statements {
-                match statement {
-                    &Statement::WriteMemory(first, _) | &Statement::StoreMemory(first, _) => {
-                        address(first)
-                    }
-                    Statement::Loop(_, body) | Statement::When(_, body) => walk(body, address),
-                    Statement::Select(_, arms) => {
-                        for (_, body) in arms {
-                            walk(body, address);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-
-        walk(&self.statements, &mut address);
-        set
-    }
 }
 
 impl Statement {
     fn values(&self) -> Vec<Value> {
         match self {
-            &Statement::StoreMemory(first, second) | &Statement::WriteMemory(first, second) => {
+            &Statement::StoreMemory(first, second, _)
+            | &Statement::WriteMemory(first, second, _) => {
                 vec![first, second]
             }
-            &Statement::WriteRegister(_, value)
+            &Statement::WriteRegister(_, value, _)
             | &Statement::Assign(_, value)
             | &Statement::Advance(value)
-            | &Statement::StoreMerge(value)
-            | &Statement::StoreExtend(value)
+            | &Statement::StoreMerge(value, _)
+            | &Statement::StoreExtend(value, _)
             | &Statement::Drop(value) => vec![value],
             &Statement::Select(selector, _)
             | &Statement::When(selector, _)

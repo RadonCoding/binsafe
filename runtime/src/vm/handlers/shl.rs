@@ -2,46 +2,51 @@ use crate::{
     runtime::Runtime,
     vm::{
         bytecode::{Flag, VMWidth},
-        handlers::semantic::{self, builder, Operation},
+        handlers::semantic::{self, builder, Program},
     },
 };
 
-pub fn operation() -> Operation {
+pub fn operation() -> Program {
     builder::build(|b| {
-        b.widths(&[
-            VMWidth::Lower64,
-            VMWidth::Lower32,
-            VMWidth::Lower16,
-            VMWidth::Lower8,
-        ]);
-
-        let value = b.input(0);
-        let amount = b.input(1);
-
-        let output = b.bind(b.bit_shl(value, amount));
-
-        b.outputs(vec![output]);
-
-        let count = b.bit_and(amount, b.bit_or(b.sign_bit(), b.constant(0x1f)));
-
-        let carry = b.bit_set(value, b.sub(b.bit_size(), count));
-        let overflow = b.greater_than(
-            b.bit_xor(b.bit_shr(value, b.sign_bit()), b.bit_shr(output, b.sign_bit())),
-            b.constant(0),
-        );
-        let sign = b.bit_set(output, b.sign_bit());
-        let zero = b.equal(output, b.constant(0));
-        let parity = b.parity(output);
-
-        b.flags_when(
-            count,
-            vec![
-                (Flag::Carry, carry),
-                (Flag::Overflow, overflow),
-                (Flag::Sign, sign),
-                (Flag::Zero, zero),
-                (Flag::Parity, parity),
+        b.widths(
+            &[
+                VMWidth::Lower64,
+                VMWidth::Lower32,
+                VMWidth::Lower16,
+                VMWidth::Lower8,
             ],
+            |width| {
+                let value = b.input(0, width);
+                let amount = b.input(1, width);
+
+                let output = b.bind(b.bit_shl(value, amount, width));
+
+                b.outputs(vec![output], width);
+
+                let count =
+                    b.bit_and(amount, b.bit_or(b.sign_bit(width), b.constant(0x1f, width), width), width);
+
+                let carry = b.bit_set(value, b.sub(b.bit_size(width), count, width), width);
+                let overflow = b.greater_than(
+                    b.bit_xor(b.bit_shr(value, b.sign_bit(width), width), b.bit_shr(output, b.sign_bit(width), width), width),
+                    b.constant(0, width),
+                    width,
+                );
+                let sign = b.bit_set(output, b.sign_bit(width), width);
+                let zero = b.equal(output, b.constant(0, width), width);
+                let parity = b.parity(output, width);
+
+                b.flags_when(
+                    count,
+                    vec![
+                        (Flag::Carry, carry),
+                        (Flag::Overflow, overflow),
+                        (Flag::Sign, sign),
+                        (Flag::Zero, zero),
+                        (Flag::Parity, parity),
+                    ],
+                );
+            },
         );
     })
 }

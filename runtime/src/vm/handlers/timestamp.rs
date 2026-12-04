@@ -1,13 +1,16 @@
 use crate::{
     runtime::Runtime,
-    vm::handlers::semantic::{self, builder, Operation},
+    vm::{
+        bytecode::VMWidth,
+        handlers::semantic::{self, builder, Program},
+    },
 };
 
-pub fn operation() -> Operation {
+pub fn operation() -> Program {
     builder::build(|b| {
         let (low, high) = b.timestamp();
 
-        b.outputs(vec![low, high]);
+        b.outputs(vec![low, high], VMWidth::Lower64);
     })
 }
 

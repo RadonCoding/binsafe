@@ -2,44 +2,56 @@ use crate::{
     runtime::Runtime,
     vm::{
         bytecode::{Flag, VMWidth},
-        handlers::semantic::{self, builder, Operation},
+        handlers::semantic::{self, builder, Program},
     },
 };
 
-pub fn operation() -> Operation {
+pub fn operation() -> Program {
     builder::build(|b| {
-        b.widths(&[
-            VMWidth::Lower64,
-            VMWidth::Lower32,
-            VMWidth::Lower16,
-            VMWidth::Lower8,
-        ]);
+        b.widths(
+            &[
+                VMWidth::Lower64,
+                VMWidth::Lower32,
+                VMWidth::Lower16,
+                VMWidth::Lower8,
+            ],
+            |width| {
+                let lhs = b.input(0, width);
+                let rhs = b.input(1, width);
 
-        let lhs = b.input(0);
-        let rhs = b.input(1);
+                let output = b.bind(b.add(lhs, rhs, width));
 
-        let output = b.bind(b.add(lhs, rhs));
+                b.outputs(vec![output], width);
 
-        b.outputs(vec![output]);
+                let zero = b.equal(output, b.constant(0, width), width);
+                let sign = b.bit_set(output, b.sign_bit(width), width);
+                let carry = b.less_than(output, lhs, width);
+                let overflow = b.bit_set(
+                    b.bit_and(
+                        b.bit_xor(lhs, output, width),
+                        b.bit_xor(rhs, output, width),
+                        width,
+                    ),
+                    b.sign_bit(width),
+                    width,
+                );
+                let parity = b.parity(output, width);
+                let auxiliary = b.bit_set(
+                    b.bit_xor(b.bit_xor(lhs, rhs, width), output, width),
+                    b.constant(4, width),
+                    width,
+                );
 
-        let zero = b.equal(output, b.constant(0));
-        let sign = b.bit_set(output, b.sign_bit());
-        let carry = b.less_than(output, lhs);
-        let overflow = b.bit_set(
-            b.bit_and(b.bit_xor(lhs, output), b.bit_xor(rhs, output)),
-            b.sign_bit(),
+                b.flags_always(vec![
+                    (Flag::Zero, zero),
+                    (Flag::Sign, sign),
+                    (Flag::Carry, carry),
+                    (Flag::Overflow, overflow),
+                    (Flag::Parity, parity),
+                    (Flag::Auxiliary, auxiliary),
+                ]);
+            },
         );
-        let parity = b.parity(output);
-        let auxiliary = b.bit_set(b.bit_xor(b.bit_xor(lhs, rhs), output), b.constant(4));
-
-        b.flags_always(vec![
-            (Flag::Zero, zero),
-            (Flag::Sign, sign),
-            (Flag::Carry, carry),
-            (Flag::Overflow, overflow),
-            (Flag::Parity, parity),
-            (Flag::Auxiliary, auxiliary),
-        ]);
     })
 }
 

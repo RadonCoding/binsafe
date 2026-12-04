@@ -27,14 +27,14 @@ struct Encryptor<'a> {
 }
 
 /// Encrypts every immediate against rolling immediates held in [`VMReg::VImmAdd`] and [`VMReg::VImmMul`].
-pub struct Encrypt {
+pub struct Immediate {
     pub offset: u64,
     pub attestation: bool,
 }
 
-impl Transform for Encrypt {
+impl Transform for Immediate {
     fn phase(&self) -> Phase {
-        Phase::Encrypt
+        Phase::Immediate
     }
 
     fn run(

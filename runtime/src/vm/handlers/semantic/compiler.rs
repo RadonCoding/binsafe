@@ -1,7 +1,7 @@
 use iced_x86::code_asm::{
     ah, ax, byte_ptr, cl, dl, dword_ptr, dx, get_gpr16, get_gpr32, get_gpr8, ptr, qword_ptr, r12,
-    r13, r14, r14d, rax, rbp, rbx, rcx, rdx, rsp, word_ptr, xmm0, ymm0, AsmRegister32,
-    AsmRegister64, CodeLabel,
+    r13, r14, rax, rbp, rbx, rcx, rdx, rsp, word_ptr, xmm0, ymm0, AsmRegister32, AsmRegister64,
+    CodeLabel,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -14,8 +14,8 @@ use crate::{
             self,
             semantic::{
                 allocator::{xmm, Allocator},
-                obfuscation, Binary, Compare, Flags, Node, Operation, Reference, Register, Shift,
-                Slot, Statement, Unary, Value, Vector,
+                obfuscation, Binary, Compare, Flags, Node, Operation, Program, Reference, Register,
+                Shift, Slot, Statement, Unary, Value,
             },
         },
         utils::{bytecode, register, scratch},
@@ -353,21 +353,13 @@ impl Lowering<'_> {
             .unwrap();
     }
 
-    fn operand(&self, value: Value) -> Slot {
-        match self.nodes[value.node] {
-            Node::Input(index) => Slot::Input(index),
-            Node::Local(index) => Slot::Local(index),
-            _ => unreachable!(),
-        }
-    }
-
-    fn compile_node(&mut self, rt: &mut Runtime, value: Value, width: VMWidth) -> Reference {
+    fn compile_node(&mut self, rt: &mut Runtime, value: Value) -> Reference {
         let nodes = self.nodes;
 
         match &nodes[value.node] {
-            &Node::Input(index) => Reference::Value(Slot::Input(index)),
-            &Node::Immediate(value) => Reference::Immediate(value as i64),
-            &Node::Register(register) => {
+            &Node::Input(index, _) => Reference::Value(Slot::Input(index)),
+            &Node::Immediate(value, _) => Reference::Immediate(value as i64),
+            &Node::Register(register, width) => {
                 let index = self.allocator.acquire(rt, &[], &[]);
                 let slot = get_gpr32(register_of_size(index.into(), 4).unwrap()).unwrap();
 
@@ -380,7 +372,6 @@ impl Lowering<'_> {
 
                 let dst = self.allocator.acquire(rt, &[], &[index]);
 
-                // mov ..., [r12 + ... * 8]
                 rt.asm.mov(dst, ptr(r12 + index * 8)).unwrap();
 
                 match width {
@@ -461,13 +452,13 @@ impl Lowering<'_> {
 
                 Reference::Value(tmp)
             }
-            &Node::SignBit => Reference::Immediate(width.mask().ilog2() as i64),
-            &Node::BitSize => Reference::Immediate((width.size() * 8) as i64),
-            &Node::ByteMask(n) => {
+            &Node::SignBit(width) => Reference::Immediate(width.mask().ilog2() as i64),
+            &Node::BitSize(width) => Reference::Immediate((width.size() * 8) as i64),
+            &Node::ByteMask(n, width) => {
                 Reference::Immediate(((0xFF as u64) << ((width.size() - 1 - n) * 8)) as i64)
             }
-            &Node::Memory(address) => {
-                let pointer = self.compile_node(rt, address, VMWidth::Lower64);
+            &Node::Memory(address, width) => {
+                let pointer = self.compile_node(rt, address);
 
                 let pinned = pinned(&[pointer]);
 
@@ -510,9 +501,9 @@ impl Lowering<'_> {
 
                 Reference::Value(tmp)
             }
-            &Node::Unary(operator, inner) => match operator {
+            &Node::Unary(operator, inner, width) => match operator {
                 Unary::Not => {
-                    let src = self.compile_node(rt, inner, width);
+                    let src = self.compile_node(rt, inner);
                     let dst = self.allocator.acquire(rt, &[], &[]);
                     self.allocator.copy_register(rt, src, dst);
                     mask(rt, dst, width);
@@ -525,7 +516,7 @@ impl Lowering<'_> {
                     Reference::Value(tmp)
                 }
                 Unary::LowByte => {
-                    let src = self.compile_node(rt, inner, width);
+                    let src = self.compile_node(rt, inner);
                     let dst = self.allocator.acquire(rt, &[], &[]);
                     self.allocator.copy_register(rt, src, dst);
                     let byte = get_gpr8(register_of_size(dst.into(), 1).unwrap()).unwrap();
@@ -537,7 +528,7 @@ impl Lowering<'_> {
                     Reference::Value(tmp)
                 }
                 Unary::Parity => {
-                    let src = self.compile_node(rt, inner, width);
+                    let src = self.compile_node(rt, inner);
                     let dst = self.allocator.acquire(rt, &[], &[]);
                     self.allocator.copy_register(rt, src, dst);
 
@@ -553,7 +544,7 @@ impl Lowering<'_> {
                     Reference::Value(tmp)
                 }
                 Unary::Tzcnt => {
-                    let value = self.compile_node(rt, inner, width);
+                    let value = self.compile_node(rt, inner);
                     let src = self.allocator.acquire(rt, &[], &[]);
                     self.allocator.copy_register(rt, value, src);
                     self.allocator.consume(value);
@@ -585,9 +576,13 @@ impl Lowering<'_> {
                     Reference::Value(tmp)
                 }
             },
-            &Node::Binary(operator, first, second) => {
-                let first = self.compile_node(rt, first, width);
-                let second = self.compile_node(rt, second, width);
+            &Node::Binary(operator, first, second, width) => {
+                if matches!(width, VMWidth::Lower128 | VMWidth::Lower256) {
+                    return self.compile_vector(rt, operator, first, second, width);
+                }
+
+                let first = self.compile_node(rt, first);
+                let second = self.compile_node(rt, second);
 
                 let pinned = pinned(&[first, second]);
 
@@ -606,6 +601,7 @@ impl Lowering<'_> {
                     Binary::And => rt.asm.and(dst, src).unwrap(),
                     Binary::Or => rt.asm.or(dst, src).unwrap(),
                     Binary::Xor => rt.asm.xor(dst, src).unwrap(),
+                    Binary::Div | Binary::AndNot => unreachable!(),
                 }
 
                 mask(rt, dst, width);
@@ -622,9 +618,9 @@ impl Lowering<'_> {
 
                 Reference::Value(tmp)
             }
-            &Node::Shift(operator, first, second) => {
-                let first = self.compile_node(rt, first, width);
-                let second = self.compile_node(rt, second, width);
+            &Node::Shift(operator, first, second, width) => {
+                let first = self.compile_node(rt, first);
+                let second = self.compile_node(rt, second);
 
                 let pinned = pinned(&[first, second]);
 
@@ -652,9 +648,13 @@ impl Lowering<'_> {
 
                 Reference::Value(tmp)
             }
-            &Node::Compare(operator, first, second) => {
-                let first = self.compile_node(rt, first, width);
-                let second = self.compile_node(rt, second, width);
+            &Node::Compare(operator, first, second, width) => {
+                if let Compare::PackedByteEqual = operator {
+                    return self.compile_packed_byte_equal(rt, first, second, width);
+                }
+
+                let first = self.compile_node(rt, first);
+                let second = self.compile_node(rt, second);
 
                 let pinned = pinned(&[first, second]);
 
@@ -687,6 +687,7 @@ impl Lowering<'_> {
                         rt.asm.bt(dst, src).unwrap();
                         rt.asm.setc(byte).unwrap();
                     }
+                    Compare::PackedByteEqual => unreachable!(),
                 }
 
                 rt.asm.movzx(tmp, byte).unwrap();
@@ -704,9 +705,9 @@ impl Lowering<'_> {
 
                 Reference::Value(value)
             }
-            &Node::Bsr(destination, source) => {
-                let destination = self.compile_node(rt, destination, width);
-                let source = self.compile_node(rt, source, width);
+            &Node::Bsr(destination, source, width) => {
+                let destination = self.compile_node(rt, destination);
+                let source = self.compile_node(rt, source);
 
                 let pinned = pinned(&[destination, source]);
 
@@ -745,7 +746,7 @@ impl Lowering<'_> {
                 Reference::Value(tmp)
             }
             &Node::Extend(inner, extend) => {
-                let src = self.compile_node(rt, inner, extend);
+                let src = self.compile_node(rt, inner);
                 let dst = self.allocator.acquire(rt, &[], &[]);
                 self.allocator.copy_register(rt, src, dst);
                 self.allocator.consume(src);
@@ -770,9 +771,9 @@ impl Lowering<'_> {
 
                 Reference::Value(tmp)
             }
-            &Node::Exchange(first, second) => {
-                let first = self.compile_node(rt, first, width);
-                let second = self.compile_node(rt, second, VMWidth::Lower64);
+            &Node::Exchange(first, second, width) => {
+                let first = self.compile_node(rt, first);
+                let second = self.compile_node(rt, second);
 
                 let pinned = pinned(&[first, second]);
 
@@ -809,10 +810,10 @@ impl Lowering<'_> {
 
                 Reference::Value(tmp)
             }
-            &Node::CompareExchange(first, second, third) => {
-                let first = self.compile_node(rt, first, width);
-                let second = self.compile_node(rt, second, width);
-                let third = self.compile_node(rt, third, VMWidth::Lower64);
+            &Node::CompareExchange(first, second, third, width) => {
+                let first = self.compile_node(rt, first);
+                let second = self.compile_node(rt, second);
+                let third = self.compile_node(rt, third);
 
                 let pinned = pinned(&[first, second, third]);
 
@@ -852,13 +853,38 @@ impl Lowering<'_> {
 
                 Reference::Value(tmp)
             }
-            &Node::LoadMemory(address) => self.compile_load_memory(rt, address, width),
-            &Node::LoadVector => self.compile_load_vector(rt, width),
-            &Node::Vector(operator, first, second) => {
-                self.compile_vector(rt, operator, first, second, width)
+            &Node::LoadMemory(address, width) => self.compile_load_memory(rt, address, width),
+            &Node::LoadVector(width) => self.compile_load_vector(rt, width),
+            &Node::Broadcast(inner, width) => {
+                if !matches!(width, VMWidth::Lower128 | VMWidth::Lower256) {
+                    return self.compile_node(rt, inner);
+                }
+
+                let src = self.compile_node(rt, inner);
+
+                let pinned = pinned(&[src]);
+
+                let reg = self.allocator.acquire(rt, &pinned, &[]);
+                self.allocator.copy_register(rt, src, reg);
+                self.allocator.consume(src);
+
+                let dst = self.allocator.acquire_vector(rt, &[], &[]);
+
+                rt.asm.movq(xmm(dst), reg).unwrap();
+
+                match width {
+                    VMWidth::Lower256 => rt.asm.vpbroadcastq(dst, xmm(dst)).unwrap(),
+                    VMWidth::Lower128 => rt.asm.vpbroadcastq(xmm(dst), xmm(dst)).unwrap(),
+                    _ => unreachable!(),
+                }
+
+                let tmp = self.allocator.temporary();
+                self.allocator.replace_vector(dst, tmp, true);
+
+                Reference::Value(tmp)
             }
-            &Node::PackedByteMask(value) => self.compile_packed_byte_mask(rt, value, width),
-            &Node::WideMul(first, second) => {
+            &Node::PackedByteMask(value, width) => self.compile_packed_byte_mask(rt, value, width),
+            &Node::WideMul(first, second, width) => {
                 if self.compiled.insert(value.node) {
                     let base = slot(
                         nodes,
@@ -868,8 +894,8 @@ impl Lowering<'_> {
                         },
                     );
 
-                    let first = self.compile_node(rt, first, width);
-                    let second = self.compile_node(rt, second, width);
+                    let first = self.compile_node(rt, first);
+                    let second = self.compile_node(rt, second);
 
                     let pinned = pinned(&[first, second]);
 
@@ -895,7 +921,7 @@ impl Lowering<'_> {
 
                 Reference::Value(Slot::Node(slot(nodes, value)))
             }
-            &Node::Div(first, second, third) => {
+            &Node::Div(first, second, third, width) => {
                 if self.compiled.insert(value.node) {
                     let base = slot(
                         nodes,
@@ -905,9 +931,9 @@ impl Lowering<'_> {
                         },
                     );
 
-                    let first = self.compile_node(rt, first, width);
-                    let second = self.compile_node(rt, second, width);
-                    let third = self.compile_node(rt, third, width);
+                    let first = self.compile_node(rt, first);
+                    let second = self.compile_node(rt, second);
+                    let third = self.compile_node(rt, third);
 
                     let pinned = pinned(&[first, second, third]);
 
@@ -937,8 +963,8 @@ impl Lowering<'_> {
 
                 Reference::Value(Slot::Node(slot(nodes, value)))
             }
-            &Node::Reciprocal(value) => {
-                let value = self.compile_node(rt, value, width);
+            &Node::Reciprocal(value, _width) => {
+                let value = self.compile_node(rt, value);
 
                 let pinned = pinned(&[value]);
 
@@ -967,8 +993,8 @@ impl Lowering<'_> {
                         },
                     );
 
-                    let leaf = self.compile_node(rt, leaf, width);
-                    let subleaf = self.compile_node(rt, subleaf, width);
+                    let leaf = self.compile_node(rt, leaf);
+                    let subleaf = self.compile_node(rt, subleaf);
 
                     self.allocator.copy_register(rt, leaf, rax);
                     self.allocator.copy_register(rt, subleaf, rcx);
@@ -1012,7 +1038,7 @@ impl Lowering<'_> {
 
                 Reference::Value(Slot::Node(slot(nodes, value)))
             }
-            &Node::ExchangeAdd(first, second) => {
+            &Node::ExchangeAdd(first, second, width) => {
                 if self.compiled.insert(value.node) {
                     let base = slot(
                         nodes,
@@ -1022,8 +1048,8 @@ impl Lowering<'_> {
                         },
                     );
 
-                    let first = self.compile_node(rt, first, width);
-                    let second = self.compile_node(rt, second, VMWidth::Lower64);
+                    let first = self.compile_node(rt, first);
+                    let second = self.compile_node(rt, second);
 
                     let pinned = pinned(&[first, second]);
 
@@ -1072,13 +1098,13 @@ impl Lowering<'_> {
     fn compile_vector(
         &mut self,
         rt: &mut Runtime,
-        operator: Vector,
+        operator: Binary,
         first: Value,
         second: Value,
         width: VMWidth,
     ) -> Reference {
-        let first = self.compile_node(rt, first, width);
-        let second = self.compile_node(rt, second, width);
+        let first = self.compile_node(rt, first);
+        let second = self.compile_node(rt, second);
 
         let pinned = pinned(&[first, second]);
 
@@ -1089,7 +1115,7 @@ impl Lowering<'_> {
         self.allocator.copy_vector(rt, second, src);
 
         match operator {
-            Vector::Add => match width {
+            Binary::Add => match width {
                 VMWidth::Lower256 => compile_precision(
                     rt,
                     &mut self.allocator,
@@ -1116,7 +1142,7 @@ impl Lowering<'_> {
                 ),
                 _ => unreachable!(),
             },
-            Vector::Sub => match width {
+            Binary::Sub => match width {
                 VMWidth::Lower256 => compile_precision(
                     rt,
                     &mut self.allocator,
@@ -1143,7 +1169,7 @@ impl Lowering<'_> {
                 ),
                 _ => unreachable!(),
             },
-            Vector::Mul => match width {
+            Binary::Mul => match width {
                 VMWidth::Lower256 => compile_extension(
                     rt,
                     &mut self.allocator,
@@ -1164,7 +1190,7 @@ impl Lowering<'_> {
                 ),
                 _ => unreachable!(),
             },
-            Vector::Div => match width {
+            Binary::Div => match width {
                 VMWidth::Lower256 => compile_stride(
                     rt,
                     &mut self.allocator,
@@ -1179,31 +1205,62 @@ impl Lowering<'_> {
                 ),
                 _ => unreachable!(),
             },
-            Vector::And => match width {
+            Binary::And => match width {
                 VMWidth::Lower256 => rt.asm.vpand(dst, dst, src).unwrap(),
                 VMWidth::Lower128 => rt.asm.pand(xmm(dst), xmm(src)).unwrap(),
                 _ => unreachable!(),
             },
-            Vector::Or => match width {
+            Binary::Or => match width {
                 VMWidth::Lower256 => rt.asm.vpor(dst, dst, src).unwrap(),
                 VMWidth::Lower128 => rt.asm.por(xmm(dst), xmm(src)).unwrap(),
                 _ => unreachable!(),
             },
-            Vector::Xor => match width {
+            Binary::Xor => match width {
                 VMWidth::Lower256 => rt.asm.vpxor(dst, dst, src).unwrap(),
                 VMWidth::Lower128 => rt.asm.pxor(xmm(dst), xmm(src)).unwrap(),
                 _ => unreachable!(),
             },
-            Vector::AndNot => match width {
+            Binary::AndNot => match width {
                 VMWidth::Lower256 => rt.asm.vpandn(dst, dst, src).unwrap(),
                 VMWidth::Lower128 => rt.asm.pandn(xmm(dst), xmm(src)).unwrap(),
                 _ => unreachable!(),
             },
-            Vector::PackedByteEqual => match width {
-                VMWidth::Lower256 => rt.asm.vpcmpeqb(dst, dst, src).unwrap(),
-                VMWidth::Lower128 => rt.asm.pcmpeqb(xmm(dst), xmm(src)).unwrap(),
-                _ => unreachable!(),
-            },
+        }
+
+        self.allocator.consume(first);
+        self.allocator.consume(second);
+
+        if src != dst {
+            self.allocator.spill_vector(rt, src);
+        }
+
+        let tmp = self.allocator.temporary();
+        self.allocator.replace_vector(dst, tmp, true);
+        Reference::Value(tmp)
+    }
+
+    fn compile_packed_byte_equal(
+        &mut self,
+        rt: &mut Runtime,
+        first: Value,
+        second: Value,
+        width: VMWidth,
+    ) -> Reference {
+        let first = self.compile_node(rt, first);
+        let second = self.compile_node(rt, second);
+
+        let pinned = pinned(&[first, second]);
+
+        let dst = self.allocator.acquire_vector(rt, &pinned, &[]);
+        self.allocator.copy_vector(rt, first, dst);
+
+        let src = self.allocator.acquire_vector(rt, &pinned, &[dst]);
+        self.allocator.copy_vector(rt, second, src);
+
+        match width {
+            VMWidth::Lower256 => rt.asm.vpcmpeqb(dst, dst, src).unwrap(),
+            VMWidth::Lower128 => rt.asm.pcmpeqb(xmm(dst), xmm(src)).unwrap(),
+            _ => unreachable!(),
         }
 
         self.allocator.consume(first);
@@ -1224,7 +1281,7 @@ impl Lowering<'_> {
         value: Value,
         width: VMWidth,
     ) -> Reference {
-        let value = self.compile_node(rt, value, width);
+        let value = self.compile_node(rt, value);
 
         let pinned = pinned(&[value]);
         let source = self.allocator.acquire_vector(rt, &pinned, &[]);
@@ -1292,7 +1349,7 @@ impl Lowering<'_> {
         address: Value,
         width: VMWidth,
     ) -> Reference {
-        let address = self.compile_node(rt, address, VMWidth::Lower64);
+        let address = self.compile_node(rt, address);
 
         let pinned = pinned(&[address]);
 
@@ -1339,49 +1396,39 @@ impl Lowering<'_> {
         Reference::Value(tmp)
     }
 
-    fn compile_statements(&mut self, rt: &mut Runtime, statements: &[Statement], width: VMWidth) {
+    fn compile_statements(&mut self, rt: &mut Runtime, statements: &[Statement]) {
         for statement in statements {
-            self.compile_statement(rt, statement, width);
+            self.compile_statement(rt, statement);
         }
     }
 
-    fn compile_statement(&mut self, rt: &mut Runtime, statement: &Statement, width: VMWidth) {
+    fn compile_statement(&mut self, rt: &mut Runtime, statement: &Statement) {
         match statement {
-            &Statement::WriteRegister(register, value) => {
+            &Statement::WriteRegister(register, value, width) => {
                 self.compile_write_register(rt, register, value, width)
             }
-            &Statement::WriteMemory(address, value) => {
+            &Statement::WriteMemory(address, value, width) => {
                 self.compile_write_memory(rt, address, value, width)
             }
-            &Statement::StoreMemory(address, value) => {
+            &Statement::StoreMemory(address, value, width) => {
                 self.compile_store_memory(rt, address, value, width)
             }
-            &Statement::StoreMerge(value) => self.compile_store_merge(rt, value, width),
-            &Statement::StoreExtend(value) => self.compile_store_extend(rt, value, width),
-            &Statement::Assign(index, value) => self.compile_assign(rt, index, value, width),
+            &Statement::StoreMerge(value, width) => self.compile_store_merge(rt, value, width),
+            &Statement::StoreExtend(value, width) => self.compile_store_extend(rt, value, width),
+            &Statement::Assign(index, value) => self.compile_assign(rt, index, value),
             &Statement::Read(index, width) => self.compile_read(rt, index, width),
-            &Statement::Advance(value) => self.compile_advance(rt, value, width),
-            &Statement::Drop(value) => self.compile_drop(rt, value, width),
-            Statement::Loop(counter, body) => self.compile_loop(rt, *counter, body, width),
-            Statement::Select(selector, arms) => self.compile_select(rt, *selector, arms, width),
-            Statement::When(condition, body) => self.compile_when(rt, *condition, body, width),
-            Statement::Jumps(selector, targets) => {
-                self.compile_jumps(rt, *selector, targets, width)
-            }
-            Statement::Calls(selector, targets) => {
-                self.compile_calls(rt, *selector, targets, width)
-            }
+            &Statement::Advance(value) => self.compile_advance(rt, value),
+            &Statement::Drop(value) => self.compile_drop(rt, value),
+            Statement::Loop(counter, body) => self.compile_loop(rt, *counter, body),
+            Statement::Select(selector, arms) => self.compile_select(rt, *selector, arms),
+            Statement::When(condition, body) => self.compile_when(rt, *condition, body),
+            Statement::Jumps(selector, targets) => self.compile_jumps(rt, *selector, targets),
+            Statement::Calls(selector, targets) => self.compile_calls(rt, *selector, targets),
         }
     }
 
-    fn compile_jumps(
-        &mut self,
-        rt: &mut Runtime,
-        selector: Value,
-        targets: &[CodeLabel],
-        width: VMWidth,
-    ) {
-        let value = self.compile_node(rt, selector, width);
+    fn compile_jumps(&mut self, rt: &mut Runtime, selector: Value, targets: &[CodeLabel]) {
+        let value = self.compile_node(rt, selector);
         let register = self.allocator.acquire(rt, &[], &[]);
         self.allocator.copy_register(rt, value, register);
         self.allocator.consume(value);
@@ -1395,14 +1442,8 @@ impl Lowering<'_> {
         rt.jumps(register, cases);
     }
 
-    fn compile_calls(
-        &mut self,
-        rt: &mut Runtime,
-        selector: Value,
-        targets: &[CodeLabel],
-        width: VMWidth,
-    ) {
-        let value = self.compile_node(rt, selector, width);
+    fn compile_calls(&mut self, rt: &mut Runtime, selector: Value, targets: &[CodeLabel]) {
+        let value = self.compile_node(rt, selector);
         let register = self.allocator.acquire(rt, &[], &[rcx]);
         self.allocator.copy_register(rt, value, register);
         self.allocator.consume(value);
@@ -1429,7 +1470,7 @@ impl Lowering<'_> {
         value: Value,
         width: VMWidth,
     ) {
-        let value = self.compile_node(rt, value, width);
+        let value = self.compile_node(rt, value);
 
         let pinned = pinned(&[value]);
 
@@ -1480,8 +1521,8 @@ impl Lowering<'_> {
         value: Value,
         width: VMWidth,
     ) {
-        let pointer = self.compile_node(rt, address, VMWidth::Lower64);
-        let value = self.compile_node(rt, value, width);
+        let pointer = self.compile_node(rt, address);
+        let value = self.compile_node(rt, value);
 
         let pinned = pinned(&[pointer, value]);
 
@@ -1521,125 +1562,140 @@ impl Lowering<'_> {
         value: Value,
         width: VMWidth,
     ) {
-        let address = self.allocator.offset(self.operand(address));
-        let value = self.allocator.offset(self.operand(value));
+        let address = self.compile_node(rt, address);
+        let value = self.compile_node(rt, value);
 
-        let base = self.allocator.acquire(rt, &[], &[]);
-        rt.asm.mov(base, qword_ptr(rbp - address)).unwrap();
+        let base = self.allocator.acquire(rt, &pinned(&[address, value]), &[]);
+        self.allocator.copy_register(rt, address, base);
+        self.allocator.consume(address);
 
         match width {
             VMWidth::Lower64 => {
-                let src = self.allocator.acquire(rt, &[], &[base]);
-                rt.asm.mov(src, qword_ptr(rbp - value)).unwrap();
+                let src = self.allocator.acquire(rt, &pinned(&[value]), &[base]);
+                self.allocator.copy_register(rt, value, src);
                 rt.asm.mov(ptr(base), src).unwrap();
             }
             VMWidth::Lower32 => {
-                let src = self.allocator.acquire(rt, &[], &[base]);
-                rt.asm.mov(src, qword_ptr(rbp - value)).unwrap();
+                let src = self.allocator.acquire(rt, &pinned(&[value]), &[base]);
+                self.allocator.copy_register(rt, value, src);
                 let source = get_gpr32(register_of_size(src.into(), 4).unwrap()).unwrap();
                 rt.asm.mov(ptr(base), source).unwrap();
             }
             VMWidth::Lower16 => {
-                let src = self.allocator.acquire(rt, &[], &[base]);
-                rt.asm.mov(src, qword_ptr(rbp - value)).unwrap();
+                let src = self.allocator.acquire(rt, &pinned(&[value]), &[base]);
+                self.allocator.copy_register(rt, value, src);
                 let source = get_gpr16(register_of_size(src.into(), 2).unwrap()).unwrap();
                 rt.asm.mov(ptr(base), source).unwrap();
             }
             VMWidth::Lower8 | VMWidth::Higher8 => {
-                let src = self.allocator.acquire(rt, &[], &[base]);
-                rt.asm.mov(src, qword_ptr(rbp - value)).unwrap();
+                let src = self.allocator.acquire(rt, &pinned(&[value]), &[base]);
+                self.allocator.copy_register(rt, value, src);
                 let source = get_gpr8(register_of_size(src.into(), 1).unwrap()).unwrap();
                 rt.asm.mov(ptr(base), source).unwrap();
             }
             VMWidth::Lower256 => {
-                rt.asm.vmovups(ymm0, ptr(rbp - value)).unwrap();
+                self.allocator.copy_vector(rt, value, ymm0);
                 rt.asm.vmovups(ptr(base), ymm0).unwrap();
             }
             VMWidth::Lower128 => {
-                rt.asm.movups(xmm0, ptr(rbp - value)).unwrap();
+                self.allocator.copy_vector(rt, value, ymm0);
                 rt.asm.movups(ptr(base), xmm0).unwrap();
             }
             _ => unreachable!(),
         }
+
+        self.allocator.consume(value);
     }
 
     fn compile_store_merge(&mut self, rt: &mut Runtime, value: Value, width: VMWidth) {
-        let index = self.allocator.acquire(rt, &[], &[]);
+        let value = self.compile_node(rt, value);
+
+        let index = self.allocator.acquire(rt, &pinned(&[value]), &[]);
         let selector = get_gpr32(register_of_size(index.into(), 4).unwrap()).unwrap();
         bytecode::read_byte_zx(rt, r13, selector);
         rt.asm.shl(index, 0x5).unwrap();
 
-        let base = self.allocator.acquire(rt, &[], &[index]);
+        let base = self.allocator.acquire(rt, &pinned(&[value]), &[index]);
         register::load(rt, r12, base, VMReg::VVector);
-
-        let value = self.allocator.offset(self.operand(value));
 
         match width {
             VMWidth::Lower64 => {
-                let src = self.allocator.acquire(rt, &[], &[index, base]);
-                rt.asm.mov(src, qword_ptr(rbp - value)).unwrap();
+                let src = self
+                    .allocator
+                    .acquire(rt, &pinned(&[value]), &[index, base]);
+                self.allocator.copy_register(rt, value, src);
                 rt.asm.mov(ptr(base + index), src).unwrap();
             }
             VMWidth::Lower32 => {
-                let src = self.allocator.acquire(rt, &[], &[index, base]);
-                rt.asm.mov(src, qword_ptr(rbp - value)).unwrap();
+                let src = self
+                    .allocator
+                    .acquire(rt, &pinned(&[value]), &[index, base]);
+                self.allocator.copy_register(rt, value, src);
                 let source = get_gpr32(register_of_size(src.into(), 4).unwrap()).unwrap();
                 rt.asm.mov(ptr(base + index), source).unwrap();
             }
             VMWidth::Lower256 => {
-                rt.asm.vmovups(ymm0, ptr(rbp - value)).unwrap();
+                self.allocator.copy_vector(rt, value, ymm0);
                 rt.asm.vmovups(ptr(base + index), ymm0).unwrap();
             }
             VMWidth::Lower128 => {
-                rt.asm.movups(xmm0, ptr(rbp - value)).unwrap();
+                self.allocator.copy_vector(rt, value, ymm0);
                 rt.asm.movups(ptr(base + index), xmm0).unwrap();
             }
             _ => unreachable!(),
         }
+
+        self.allocator.consume(value);
     }
 
     fn compile_store_extend(&mut self, rt: &mut Runtime, value: Value, width: VMWidth) {
-        let index = self.allocator.acquire(rt, &[], &[]);
+        let value = self.compile_node(rt, value);
+
+        let index = self.allocator.acquire(rt, &pinned(&[value]), &[]);
         let selector = get_gpr32(register_of_size(index.into(), 4).unwrap()).unwrap();
         bytecode::read_byte_zx(rt, r13, selector);
         rt.asm.shl(index, 0x5).unwrap();
 
-        let base = self.allocator.acquire(rt, &[], &[index]);
+        let base = self.allocator.acquire(rt, &pinned(&[value]), &[index]);
         register::load(rt, r12, base, VMReg::VVector);
-
-        let value = self.allocator.offset(self.operand(value));
 
         match width {
             VMWidth::Lower64 => {
                 rt.asm.vmovups(ymm0, ptr(base + index)).unwrap();
-                let src = self.allocator.acquire(rt, &[], &[index, base]);
-                rt.asm.mov(src, qword_ptr(rbp - value)).unwrap();
+                let src = self
+                    .allocator
+                    .acquire(rt, &pinned(&[value]), &[index, base]);
+                self.allocator.copy_register(rt, value, src);
                 rt.asm.movq(xmm0, src).unwrap();
                 rt.asm.vmovups(ptr(base + index), ymm0).unwrap();
             }
             VMWidth::Lower32 => {
                 rt.asm.vmovups(ymm0, ptr(base + index)).unwrap();
-                let src = self.allocator.acquire(rt, &[], &[index, base]);
-                rt.asm.mov(src, qword_ptr(rbp - value)).unwrap();
+                let src = self
+                    .allocator
+                    .acquire(rt, &pinned(&[value]), &[index, base]);
+                self.allocator.copy_register(rt, value, src);
                 let source = get_gpr32(register_of_size(src.into(), 4).unwrap()).unwrap();
                 rt.asm.movd(xmm0, source).unwrap();
                 rt.asm.vmovups(ptr(base + index), ymm0).unwrap();
             }
             VMWidth::Lower256 => {
-                rt.asm.vmovups(ymm0, ptr(rbp - value)).unwrap();
+                self.allocator.copy_vector(rt, value, ymm0);
                 rt.asm.vmovups(ptr(base + index), ymm0).unwrap();
             }
             VMWidth::Lower128 => {
-                rt.asm.movups(xmm0, ptr(rbp - value)).unwrap();
+                self.allocator.copy_vector(rt, value, ymm0);
                 rt.asm.vmovaps(xmm0, xmm0).unwrap();
                 rt.asm.vmovups(ptr(base + index), ymm0).unwrap();
             }
             _ => unreachable!(),
         }
+
+        self.allocator.consume(value);
     }
 
-    fn compile_assign(&mut self, rt: &mut Runtime, index: usize, value: Value, width: VMWidth) {
-        let value = self.compile_node(rt, value, width);
+    fn compile_assign(&mut self, rt: &mut Runtime, index: usize, value: Value) {
+        let value = self.compile_node(rt, value);
 
         let pinned = pinned(&[value]);
 
@@ -1665,8 +1721,8 @@ impl Lowering<'_> {
         self.store_local(rt, index, dst);
     }
 
-    fn compile_advance(&mut self, rt: &mut Runtime, value: Value, width: VMWidth) {
-        let value = self.compile_node(rt, value, width);
+    fn compile_advance(&mut self, rt: &mut Runtime, value: Value) {
+        let value = self.compile_node(rt, value);
 
         let pinned = pinned(&[value]);
 
@@ -1677,18 +1733,12 @@ impl Lowering<'_> {
         rt.asm.add(r13, register).unwrap();
     }
 
-    fn compile_drop(&mut self, rt: &mut Runtime, value: Value, width: VMWidth) {
-        let value = self.compile_node(rt, value, width);
+    fn compile_drop(&mut self, rt: &mut Runtime, value: Value) {
+        let value = self.compile_node(rt, value);
         self.allocator.consume(value);
     }
 
-    fn compile_loop(
-        &mut self,
-        rt: &mut Runtime,
-        counter: usize,
-        body: &[Statement],
-        width: VMWidth,
-    ) {
+    fn compile_loop(&mut self, rt: &mut Runtime, counter: usize, body: &[Statement]) {
         let counter = Slot::Local(counter);
 
         let mut repeat = rt.asm.create_label();
@@ -1704,7 +1754,7 @@ impl Lowering<'_> {
         rt.asm.test(register, register).unwrap();
         rt.asm.jz(done).unwrap();
 
-        self.compile_statements(rt, body, width);
+        self.compile_statements(rt, body);
 
         let register = self.allocator.acquire(rt, &[], &[]);
         rt.asm
@@ -1725,9 +1775,8 @@ impl Lowering<'_> {
         rt: &mut Runtime,
         selector: Value,
         arms: &[(Vec<u64>, Vec<Statement>)],
-        width: VMWidth,
     ) {
-        let value = self.compile_node(rt, selector, width);
+        let value = self.compile_node(rt, selector);
         let register = self.allocator.acquire(rt, &[], &[]);
         self.allocator.copy_register(rt, value, register);
         self.allocator.consume(value);
@@ -1750,7 +1799,7 @@ impl Lowering<'_> {
         for ((_, body), mut label) in arms.iter().zip(labels) {
             rt.asm.set_label(&mut label).unwrap();
             rt.asm.zero_bytes().unwrap();
-            self.compile_statements(rt, body, width);
+            self.compile_statements(rt, body);
             rt.asm.jmp(merge).unwrap();
         }
 
@@ -1758,14 +1807,8 @@ impl Lowering<'_> {
         rt.asm.zero_bytes().unwrap();
     }
 
-    fn compile_when(
-        &mut self,
-        rt: &mut Runtime,
-        condition: Value,
-        body: &[Statement],
-        width: VMWidth,
-    ) {
-        let value = self.compile_node(rt, condition, width);
+    fn compile_when(&mut self, rt: &mut Runtime, condition: Value, body: &[Statement]) {
+        let value = self.compile_node(rt, condition);
         let register = self.allocator.acquire(rt, &[], &[]);
         self.allocator.copy_register(rt, value, register);
         self.allocator.consume(value);
@@ -1774,13 +1817,13 @@ impl Lowering<'_> {
         let mut skip = rt.asm.create_label();
         rt.asm.jz(skip).unwrap();
 
-        self.compile_statements(rt, body, width);
+        self.compile_statements(rt, body);
 
         rt.asm.set_label(&mut skip).unwrap();
         rt.asm.zero_bytes().unwrap();
     }
 
-    fn compile_flags(&mut self, rt: &mut Runtime, flags: &Flags, width: VMWidth) {
+    fn compile_flags(&mut self, rt: &mut Runtime, flags: &Flags) {
         let register = self.allocator.acquire(rt, &[], &[]);
 
         register::load(rt, r12, register, VMReg::Flags);
@@ -1795,7 +1838,7 @@ impl Lowering<'_> {
         self.allocator.untrack_register(register);
 
         for &(flag, value) in flags.values() {
-            let value = self.compile_node(rt, value, width);
+            let value = self.compile_node(rt, value);
 
             let pinned = pinned(&[value]);
 
@@ -1833,7 +1876,7 @@ impl Lowering<'_> {
                 self.allocator.untrack_register(register);
             }
             Some(&condition) => {
-                let condition = self.compile_node(rt, condition, width);
+                let condition = self.compile_node(rt, condition);
 
                 let pinned = pinned(&[condition]);
 
@@ -1862,17 +1905,36 @@ impl Lowering<'_> {
     }
 }
 
-pub fn compile(rt: &mut Runtime, operation: &Operation) {
-    let operation = obfuscation::operation(operation);
-    let size = frame(&operation);
+fn variants(program: &Program) -> Vec<Operation> {
+    program
+        .variants
+        .iter()
+        .map(obfuscation::operation)
+        .collect()
+}
 
-    let inputs = vec![None; operation.operands()];
-    let outputs = vec![None; operation.outputs.as_ref().map_or(0, |values| values.len())];
+pub fn compile(rt: &mut Runtime, program: &Program) {
+    let variants = variants(program);
+    let size = variants
+        .iter()
+        .map(|operation| frame(operation, program.widths))
+        .max()
+        .unwrap();
+
+    let representative = &variants[0];
+    let inputs = vec![None; representative.operands()];
+    let outputs = vec![
+        None;
+        representative
+            .outputs
+            .as_ref()
+            .map_or(0, |values| values.len())
+    ];
 
     prologue(rt, size);
     rt.asm.mov(r13, rcx).unwrap();
 
-    compile_member(rt, &operation, &inputs, &outputs);
+    compile_member(rt, program.widths, &variants, &inputs, &outputs);
 
     rt.asm.mov(rax, r13).unwrap();
     epilogue(rt, size);
@@ -1881,10 +1943,10 @@ pub fn compile(rt: &mut Runtime, operation: &Operation) {
 }
 
 pub fn compile_compound(rt: &mut Runtime, members: &[VMCode]) {
-    let operations = members
+    let programs = members
         .iter()
-        .map(|&member| obfuscation::operation(&handlers::operation(rt, member).unwrap()))
-        .collect::<Vec<Operation>>();
+        .map(|&member| handlers::operation(rt, member).unwrap())
+        .collect::<Vec<Program>>();
 
     let mut stack = Vec::<usize>::new();
     let mut consumed = HashSet::<usize>::new();
@@ -1893,9 +1955,13 @@ pub fn compile_compound(rt: &mut Runtime, members: &[VMCode]) {
 
     let mut counter = 0;
 
-    for operation in &operations {
-        let consumes = operation.operands();
-        let produces = operation.outputs.as_ref().map_or(0, |values| values.len());
+    for program in &programs {
+        let representative = &program.variants[0];
+        let consumes = representative.operands();
+        let produces = representative
+            .outputs
+            .as_ref()
+            .map_or(0, |values| values.len());
 
         let mut inputs = vec![None; consumes];
 
@@ -1926,15 +1992,29 @@ pub fn compile_compound(rt: &mut Runtime, members: &[VMCode]) {
 
     let mut peak = 0;
 
-    let base = operations.iter().map(frame).max().unwrap_or(0);
-
-    let region = operations
+    let members = programs
         .iter()
-        .map(|operation| cell(operation.widths))
+        .map(variants)
+        .collect::<Vec<Vec<Operation>>>();
+
+    let base = members
+        .iter()
+        .zip(&programs)
+        .flat_map(|(operations, program)| {
+            operations
+                .iter()
+                .map(move |operation| frame(operation, program.widths))
+        })
+        .max()
+        .unwrap_or(0);
+
+    let region = programs
+        .iter()
+        .map(|program| cell(program.widths))
         .max()
         .unwrap_or(8);
 
-    for index in 0..operations.len() {
+    for index in 0..programs.len() {
         for value in sources[index].iter().flatten() {
             if let Some(offset) = offsets.get(value).copied() {
                 pool.push(offset);
@@ -1957,7 +2037,7 @@ pub fn compile_compound(rt: &mut Runtime, members: &[VMCode]) {
     prologue(rt, size);
     rt.asm.mov(r13, rcx).unwrap();
 
-    for (index, operation) in operations.iter().enumerate() {
+    for (index, program) in programs.iter().enumerate() {
         let inputs = sources[index]
             .iter()
             .map(|value| value.map(|value| offsets[&value]))
@@ -1968,7 +2048,7 @@ pub fn compile_compound(rt: &mut Runtime, members: &[VMCode]) {
             .map(|value| consumed.contains(value).then(|| offsets[value]))
             .collect::<Vec<Option<i32>>>();
 
-        compile_member(rt, operation, &inputs, &outputs);
+        compile_member(rt, program.widths, &members[index], &inputs, &outputs);
     }
 
     rt.asm.mov(rax, r13).unwrap();
@@ -1977,7 +2057,7 @@ pub fn compile_compound(rt: &mut Runtime, members: &[VMCode]) {
     rt.asm.ret().unwrap();
 }
 
-fn frame(operation: &Operation) -> i32 {
+fn frame(operation: &Operation, widths: &[VMWidth]) -> i32 {
     let operands = operation.operands();
     let flags = !operation.flags.is_empty();
     let locals = operation.locals();
@@ -1986,7 +2066,7 @@ fn frame(operation: &Operation) -> i32 {
 
     let slots = operands + flags as usize + locals + node_slots + temporaries;
 
-    ((slots as i32 * cell(operation.widths)) + 15) & !15
+    ((slots as i32 * cell(widths)) + 15) & !15
 }
 
 fn cell(widths: &[VMWidth]) -> i32 {
@@ -2016,48 +2096,22 @@ fn epilogue(rt: &mut Runtime, size: i32) {
 
 fn compile_member(
     rt: &mut Runtime,
-    operation: &Operation,
+    widths: &[VMWidth],
+    variants: &[Operation],
     inputs: &[Option<i32>],
     outputs: &[Option<i32>],
 ) {
-    let mut epilogue = rt.asm.create_label();
+    handlers::widths(rt, widths, |rt, width| {
+        let index = widths.iter().position(|&value| value == width).unwrap_or(0);
+        let operation = &variants[index];
 
-    let pointers = operation.pointers();
-
-    if operation.widths.is_empty() {
-        compile_body(rt, operation, &pointers, VMWidth::Lower64, inputs, outputs);
-    } else {
-        bytecode::read_byte_zx(rt, r13, r14d);
-
-        let labels = operation
-            .widths
-            .iter()
-            .map(|_| rt.asm.create_label())
-            .collect::<Vec<CodeLabel>>();
-
-        let cases = operation
-            .widths
-            .iter()
-            .zip(&labels)
-            .map(|(width, label)| (rt.mapper.index(*width) as u8, *label))
-            .collect::<Vec<(u8, CodeLabel)>>();
-
-        rt.jumps(r14, cases);
-
-        for (&width, mut label) in operation.widths.iter().zip(labels) {
-            rt.asm.set_label(&mut label).unwrap();
-            compile_body(rt, operation, &pointers, width, inputs, outputs);
-            rt.asm.jmp(epilogue).unwrap();
-        }
-    }
-
-    rt.asm.set_label(&mut epilogue).unwrap();
+        compile_body(rt, operation, width, inputs, outputs);
+    });
 }
 
 fn compile_body(
     rt: &mut Runtime,
     operation: &Operation,
-    pointers: &HashSet<usize>,
     width: VMWidth,
     inputs: &[Option<i32>],
     outputs: &[Option<i32>],
@@ -2067,6 +2121,14 @@ fn compile_body(
     let locals = operation.locals();
     let nodes = operation.nodes();
 
+    let mut widths = vec![VMWidth::Lower64; operands];
+
+    for node in &operation.nodes {
+        if let &Node::Input(index, width) = node {
+            widths[index] = width;
+        }
+    }
+
     let mut lowering = Lowering {
         nodes: &operation.nodes,
         allocator: Allocator::new(operands, locals, nodes, width, flags),
@@ -2075,11 +2137,7 @@ fn compile_body(
 
     for index in (0..operands).rev() {
         let slot = lowering.allocator.offset(Slot::Input(index));
-        let width = if pointers.contains(&index) {
-            VMWidth::Lower64
-        } else {
-            width
-        };
+        let width = widths[index];
 
         match width {
             VMWidth::Lower256 => {
@@ -2106,10 +2164,10 @@ fn compile_body(
         }
     }
 
-    lowering.compile_statements(rt, &operation.statements, width);
+    lowering.compile_statements(rt, &operation.statements);
 
     if flags {
-        lowering.compile_flags(rt, &operation.flags, width);
+        lowering.compile_flags(rt, &operation.flags);
     }
 
     lowering.allocator.dump(rt);
@@ -2120,10 +2178,10 @@ fn compile_body(
         return;
     };
 
-    for (index, &value) in values.iter().enumerate() {
-        let src = lowering.compile_node(rt, value, width);
+    for (index, &(value, store)) in values.iter().enumerate() {
+        let src = lowering.compile_node(rt, value);
 
-        match width {
+        match store {
             VMWidth::Lower256 if lowering.allocator.is_vector(src) => {
                 lowering.allocator.copy_vector(rt, src, ymm0);
 

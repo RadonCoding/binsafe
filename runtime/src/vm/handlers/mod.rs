@@ -12,7 +12,6 @@ pub mod byte_swap;
 pub mod compare_exchange;
 pub mod compound;
 pub mod cpuid;
-pub mod reciprocal;
 pub mod discard;
 pub mod div;
 pub mod exchange;
@@ -28,6 +27,7 @@ pub mod packed_byte_equal;
 pub mod packed_byte_mask;
 pub mod pop;
 pub mod push;
+pub mod reciprocal;
 pub mod rol;
 pub mod ror;
 pub mod sar;
@@ -52,9 +52,44 @@ pub mod vector_sub;
 pub mod vector_xor;
 pub mod xor;
 
+use iced_x86::code_asm::{r13, r14, r14d, CodeLabel};
+
 use crate::runtime::{FnDef, Runtime};
-use crate::vm::bytecode::VMCode;
-use crate::vm::handlers::semantic::Operation;
+use crate::vm::bytecode::{VMCode, VMWidth};
+use crate::vm::handlers::semantic::Program;
+use crate::vm::utils::bytecode;
+
+pub fn widths(rt: &mut Runtime, widths: &[VMWidth], mut body: impl FnMut(&mut Runtime, VMWidth)) {
+    if widths.is_empty() {
+        body(rt, VMWidth::Lower64);
+        return;
+    }
+
+    let mut epilogue = rt.asm.create_label();
+
+    bytecode::read_byte_zx(rt, r13, r14d);
+
+    let labels = widths
+        .iter()
+        .map(|_| rt.asm.create_label())
+        .collect::<Vec<CodeLabel>>();
+
+    let cases = widths
+        .iter()
+        .zip(&labels)
+        .map(|(width, label)| (rt.mapper.index(*width) as u8, *label))
+        .collect::<Vec<(u8, CodeLabel)>>();
+
+    rt.jumps(r14, cases);
+
+    for (&width, mut label) in widths.iter().zip(labels) {
+        rt.asm.set_label(&mut label).unwrap();
+        body(rt, width);
+        rt.asm.jmp(epilogue).unwrap();
+    }
+
+    rt.asm.set_label(&mut epilogue).unwrap();
+}
 
 pub fn handler(op: VMCode) -> FnDef {
     match op {
@@ -113,7 +148,7 @@ pub fn handler(op: VMCode) -> FnDef {
     }
 }
 
-pub fn operation(rt: &mut Runtime, op: VMCode) -> Option<Operation> {
+pub fn operation(rt: &mut Runtime, op: VMCode) -> Option<Program> {
     Some(match op {
         VMCode::Branch => branch::operation(rt),
         VMCode::Back => back::operation(),

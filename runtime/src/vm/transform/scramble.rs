@@ -1,8 +1,9 @@
 use std::mem;
 
 use rand::seq::SliceRandom;
-use rand::Rng;
+use rand::{Rng, RngCore};
 
+use crate::mapper::Mapper;
 use crate::runtime::Runtime;
 use crate::vm::bytecode::VMWidth;
 use crate::vm::encoders::block::{Block, Jump, Target};
@@ -24,7 +25,7 @@ impl Transform for Scramble {
         &self,
         rt: &mut Runtime,
         mut operations: Vec<Box<dyn Encode>>,
-        rng: &mut dyn rand::RngCore,
+        rng: &mut dyn RngCore,
     ) -> Vec<Box<dyn Encode>> {
         walk(&mut rt.mapper, &mut operations, true, rng);
 
@@ -33,7 +34,12 @@ impl Transform for Scramble {
 }
 
 /// Recurses into existing blocks and scrambles the current level.
-fn walk(mapper: &mut crate::mapper::Mapper, operations: &mut Vec<Box<dyn Encode>>, wrap: bool, rng: &mut dyn rand::RngCore) {
+fn walk(
+    mapper: &mut Mapper,
+    operations: &mut Vec<Box<dyn Encode>>,
+    wrap: bool,
+    rng: &mut dyn RngCore,
+) {
     for operation in operations.iter_mut() {
         let block = operation.as_any_mut().downcast_mut::<Block>();
 
@@ -56,7 +62,7 @@ fn walk(mapper: &mut crate::mapper::Mapper, operations: &mut Vec<Box<dyn Encode>
 }
 
 /// Atomizes and chains a [`Block`]'s children, rewriting it in place.
-fn reorder(mapper: &mut crate::mapper::Mapper, block: &mut Block, rng: &mut dyn rand::RngCore) {
+fn reorder(mapper: &mut Mapper, block: &mut Block, rng: &mut dyn RngCore) {
     let mut atoms = atomize(mem::take(block.children_mut().unwrap()));
 
     if atoms.len() > 1 {
@@ -67,7 +73,11 @@ fn reorder(mapper: &mut crate::mapper::Mapper, block: &mut Block, rng: &mut dyn 
 }
 
 /// Places atoms in physical order with a [`Jump`] chain, falling through where order already agrees.
-fn chain(mapper: &mut crate::mapper::Mapper, atoms: &mut Vec<Vec<Box<dyn Encode>>>, rng: &mut dyn rand::RngCore) -> Vec<Jump> {
+fn chain(
+    mapper: &mut Mapper,
+    atoms: &mut Vec<Vec<Box<dyn Encode>>>,
+    rng: &mut dyn RngCore,
+) -> Vec<Jump> {
     let count = atoms.len();
 
     let mut groups = Vec::new();
@@ -158,7 +168,10 @@ fn chain(mapper: &mut crate::mapper::Mapper, atoms: &mut Vec<Vec<Box<dyn Encode>
 }
 
 /// Placeholder signed-offset [`LoadImmediate`] paired with a [`Jcc`] and [`Block::seal`] rewrites the offset bytes, skipping if `fallthrough` else never taken.
-fn placeholder(mapper: &mut crate::mapper::Mapper, fallthrough: bool) -> (Label, Vec<Box<dyn Encode>>) {
+fn placeholder(
+    mapper: &mut crate::mapper::Mapper,
+    fallthrough: bool,
+) -> (Label, Vec<Box<dyn Encode>>) {
     let source = Label::source();
 
     let mut procedure = Vec::<Box<dyn Encode>>::new();

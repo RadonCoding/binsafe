@@ -1,11 +1,14 @@
-use std::cell::{Cell, RefCell};
+use std::{
+    cell::{Cell, RefCell},
+    mem,
+};
 
 use iced_x86::code_asm::CodeLabel;
 
 use crate::vm::{
     bytecode::{Flag, VMReg, VMWidth},
     handlers::semantic::{
-        Binary, Compare, Flags, Node, Operation, Register, Shift, Statement, Unary, Vector,
+        Binary, Compare, Flags, Node, Operation, Program, Register, Shift, Statement, Unary,
     },
 };
 
@@ -19,8 +22,9 @@ pub struct Builder {
     statements: RefCell<Vec<Statement>>,
     locals: Cell<usize>,
     flags: RefCell<Flags>,
-    outputs: RefCell<Option<Vec<Value>>>,
+    outputs: RefCell<Option<Vec<(Value, VMWidth)>>>,
     widths: Cell<&'static [VMWidth]>,
+    variants: RefCell<Vec<Operation>>,
 }
 
 pub struct Select<'a> {
@@ -34,7 +38,7 @@ pub struct Dispatch<'a> {
     arms: Vec<(Vec<u64>, Vec<Statement>)>,
 }
 
-pub fn build(program: impl FnOnce(&Builder)) -> Operation {
+pub fn build(program: impl FnOnce(&Builder)) -> Program {
     let builder = Builder {
         nodes: RefCell::new(Vec::new()),
         statements: RefCell::new(Vec::new()),
@@ -42,16 +46,18 @@ pub fn build(program: impl FnOnce(&Builder)) -> Operation {
         flags: RefCell::new(Flags::Never),
         outputs: RefCell::new(None),
         widths: Cell::new(&[]),
+        variants: RefCell::new(Vec::new()),
     };
 
     program(&builder);
 
-    Operation {
-        nodes: builder.nodes.into_inner(),
-        statements: builder.statements.into_inner(),
-        flags: builder.flags.into_inner(),
-        outputs: builder.outputs.into_inner(),
+    if builder.variants.borrow().is_empty() {
+        builder.snapshot();
+    }
+
+    Program {
         widths: builder.widths.get(),
+        variants: builder.variants.into_inner(),
     }
 }
 
@@ -82,7 +88,23 @@ impl Builder {
     fn block(&self, body: impl FnOnce(&Self)) -> Vec<Statement> {
         let outer = std::mem::take(&mut *self.statements.borrow_mut());
         body(self);
-        std::mem::replace(&mut *self.statements.borrow_mut(), outer)
+        mem::replace(&mut *self.statements.borrow_mut(), outer)
+    }
+
+    fn snapshot(&self) {
+        let mut statements = Vec::new();
+
+        statements.append(&mut self.statements.borrow_mut());
+
+        let operation = Operation {
+            nodes: mem::take(&mut *self.nodes.borrow_mut()),
+            statements,
+            flags: mem::replace(&mut *self.flags.borrow_mut(), Flags::Never),
+            outputs: self.outputs.borrow_mut().take(),
+        };
+
+        self.variants.borrow_mut().push(operation);
+        self.locals.set(0);
     }
 
     pub fn bind(&self, value: Value) -> Value {
@@ -91,8 +113,13 @@ impl Builder {
         self.define(Node::Local(local))[0]
     }
 
-    pub fn widths(&self, widths: &'static [VMWidth]) {
+    pub fn widths(&self, widths: &'static [VMWidth], body: impl Fn(VMWidth)) {
         self.widths.set(widths);
+
+        for &width in widths {
+            body(width);
+            self.snapshot();
+        }
     }
 
     pub fn flags_always(&self, values: Vec<(Flag, Value)>) {
@@ -103,18 +130,14 @@ impl Builder {
         *self.flags.borrow_mut() = Flags::When(condition, values);
     }
 
-    pub fn outputs(&self, values: Vec<Value>) {
-        *self.outputs.borrow_mut() = Some(values);
-    }
-
     pub fn read(&self, width: VMWidth) -> Value {
         let local = self.local();
         self.emit(Statement::Read(local, width));
         self.define(Node::Local(local))[0]
     }
 
-    pub fn read_register(&self) -> Value {
-        let value = self.define(Node::Register(Register::Operand))[0];
+    pub fn read_register(&self, width: VMWidth) -> Value {
+        let value = self.define(Node::Register(Register::Operand, width))[0];
         self.bind(value)
     }
 
@@ -122,155 +145,159 @@ impl Builder {
         self.define(Node::Segment)[0]
     }
 
-    pub fn input(&self, index: usize) -> Value {
-        self.define(Node::Input(index))[0]
+    pub fn input(&self, index: usize, width: VMWidth) -> Value {
+        self.define(Node::Input(index, width))[0]
     }
 
-    pub fn register(&self, register: VMReg) -> Value {
-        self.define(Node::Register(Register::Fixed(register)))[0]
+    pub fn outputs(&self, values: Vec<Value>, width: VMWidth) {
+        *self.outputs.borrow_mut() = Some(values.into_iter().map(|value| (value, width)).collect());
     }
 
-    pub fn constant(&self, value: u64) -> Value {
-        self.define(Node::Immediate(value))[0]
+    pub fn register(&self, register: VMReg, width: VMWidth) -> Value {
+        self.define(Node::Register(Register::Fixed(register), width))[0]
+    }
+
+    pub fn constant(&self, value: u64, width: VMWidth) -> Value {
+        self.define(Node::Immediate(value, width))[0]
     }
 
     pub fn flag(&self, flag: Flag) -> Value {
         self.define(Node::Flag(flag))[0]
     }
 
-    pub fn sign_bit(&self) -> Value {
-        self.define(Node::SignBit)[0]
+    pub fn sign_bit(&self, width: VMWidth) -> Value {
+        self.define(Node::SignBit(width))[0]
     }
 
-    pub fn bit_size(&self) -> Value {
-        self.define(Node::BitSize)[0]
+    pub fn bit_size(&self, width: VMWidth) -> Value {
+        self.define(Node::BitSize(width))[0]
     }
 
-    pub fn byte_mask(&self, index: usize) -> Value {
-        self.define(Node::ByteMask(index))[0]
+    pub fn byte_mask(&self, index: usize, width: VMWidth) -> Value {
+        self.define(Node::ByteMask(index, width))[0]
     }
 
-    pub fn memory(&self, address: Value) -> Value {
-        self.define(Node::Memory(address))[0]
+    pub fn memory(&self, address: Value, width: VMWidth) -> Value {
+        self.define(Node::Memory(address, width))[0]
     }
 
-    pub fn add(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Binary(Binary::Add, first, second))[0]
+    pub fn add(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Binary(Binary::Add, first, second, width))[0]
     }
 
-    pub fn sub(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Binary(Binary::Sub, first, second))[0]
+    pub fn sub(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Binary(Binary::Sub, first, second, width))[0]
     }
 
-    pub fn mul(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Binary(Binary::Mul, first, second))[0]
+    pub fn mul(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Binary(Binary::Mul, first, second, width))[0]
     }
 
-    pub fn mul_wide(&self, first: Value, second: Value) -> (Value, Value) {
-        let results = self.define(Node::WideMul(first, second));
+    pub fn mul_wide(&self, first: Value, second: Value, width: VMWidth) -> (Value, Value) {
+        let results = self.define(Node::WideMul(first, second, width));
         (results[0], results[1])
     }
 
-    pub fn div(&self, first: Value, second: Value, third: Value) -> (Value, Value) {
-        let results = self.define(Node::Div(first, second, third));
+    pub fn div(&self, first: Value, second: Value, third: Value, width: VMWidth) -> (Value, Value) {
+        let results = self.define(Node::Div(first, second, third, width));
         (results[0], results[1])
     }
 
-    pub fn bit_and(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Binary(Binary::And, first, second))[0]
+    pub fn bit_and(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Binary(Binary::And, first, second, width))[0]
     }
 
-    pub fn bit_or(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Binary(Binary::Or, first, second))[0]
+    pub fn bit_or(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Binary(Binary::Or, first, second, width))[0]
     }
 
-    pub fn bit_xor(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Binary(Binary::Xor, first, second))[0]
+    pub fn bit_xor(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Binary(Binary::Xor, first, second, width))[0]
     }
 
-    pub fn bit_not(&self, value: Value) -> Value {
-        self.define(Node::Unary(Unary::Not, value))[0]
+    pub fn bit_not(&self, value: Value, width: VMWidth) -> Value {
+        self.define(Node::Unary(Unary::Not, value, width))[0]
     }
 
-    pub fn bit_shl(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Shift(Shift::Shl, first, second))[0]
+    pub fn bit_shl(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Shift(Shift::Shl, first, second, width))[0]
     }
 
-    pub fn bit_shr(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Shift(Shift::Shr, first, second))[0]
+    pub fn bit_shr(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Shift(Shift::Shr, first, second, width))[0]
     }
 
-    pub fn bit_sar(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Shift(Shift::Sar, first, second))[0]
+    pub fn bit_sar(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Shift(Shift::Sar, first, second, width))[0]
     }
 
-    pub fn bit_rol(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Shift(Shift::Rol, first, second))[0]
+    pub fn bit_rol(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Shift(Shift::Rol, first, second, width))[0]
     }
 
-    pub fn bit_ror(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Shift(Shift::Ror, first, second))[0]
+    pub fn bit_ror(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Shift(Shift::Ror, first, second, width))[0]
     }
 
-    pub fn bsr(&self, destination: Value, source: Value) -> Value {
-        self.define(Node::Bsr(destination, source))[0]
+    pub fn bsr(&self, destination: Value, source: Value, width: VMWidth) -> Value {
+        self.define(Node::Bsr(destination, source, width))[0]
     }
 
-    pub fn tzcnt(&self, value: Value) -> Value {
-        self.define(Node::Unary(Unary::Tzcnt, value))[0]
+    pub fn tzcnt(&self, value: Value, width: VMWidth) -> Value {
+        self.define(Node::Unary(Unary::Tzcnt, value, width))[0]
     }
 
     pub fn extend(&self, value: Value, width: VMWidth) -> Value {
         self.define(Node::Extend(value, width))[0]
     }
 
-    pub fn parity(&self, value: Value) -> Value {
-        self.define(Node::Unary(Unary::Parity, value))[0]
+    pub fn parity(&self, value: Value, width: VMWidth) -> Value {
+        self.define(Node::Unary(Unary::Parity, value, width))[0]
     }
 
     pub fn decrypt(&self, cipher: Value) -> Value {
-        let multiplier = self.register(VMReg::VImmMul);
-        let product = self.mul(cipher, multiplier);
-        let addend = self.register(VMReg::VImmAdd);
-        let difference = self.sub(product, addend);
-        let low = self.define(Node::Unary(Unary::LowByte, difference))[0];
+        let multiplier = self.register(VMReg::VImmMul, VMWidth::Lower64);
+        let product = self.mul(cipher, multiplier, VMWidth::Lower64);
+        let addend = self.register(VMReg::VImmAdd, VMWidth::Lower64);
+        let difference = self.sub(product, addend, VMWidth::Lower64);
+        let low = self.define(Node::Unary(Unary::LowByte, difference, VMWidth::Lower64))[0];
         self.bind(low)
     }
 
     pub fn immediate(&self, width: VMWidth) -> Value {
         let cipher = self.read(width);
 
-        let multiplier = self.register(VMReg::VImmMul);
-        let product = self.mul(cipher, multiplier);
-        let addend = self.register(VMReg::VImmAdd);
-        let decrypted = self.sub(product, addend);
+        let multiplier = self.register(VMReg::VImmMul, VMWidth::Lower64);
+        let product = self.mul(cipher, multiplier, VMWidth::Lower64);
+        let addend = self.register(VMReg::VImmAdd, VMWidth::Lower64);
+        let decrypted = self.sub(product, addend, VMWidth::Lower64);
 
         self.extend(decrypted, width)
     }
 
-    pub fn equal(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Compare(Compare::Equal, first, second))[0]
+    pub fn equal(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Compare(Compare::Equal, first, second, width))[0]
     }
 
-    pub fn less_than(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Compare(Compare::LessThan, first, second))[0]
+    pub fn less_than(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Compare(Compare::LessThan, first, second, width))[0]
     }
 
-    pub fn greater_than(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Compare(Compare::GreaterThan, first, second))[0]
+    pub fn greater_than(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Compare(Compare::GreaterThan, first, second, width))[0]
     }
 
-    pub fn bit_set(&self, value: Value, index: Value) -> Value {
-        self.define(Node::Compare(Compare::BitSet, value, index))[0]
+    pub fn bit_set(&self, value: Value, index: Value, width: VMWidth) -> Value {
+        self.define(Node::Compare(Compare::BitSet, value, index, width))[0]
     }
 
-    pub fn flag_set(&self, index: Value) -> Value {
-        let flags = self.register(VMReg::Flags);
-        self.define(Node::Compare(Compare::BitSet, flags, index))[0]
+    pub fn flag_set(&self, index: Value, width: VMWidth) -> Value {
+        let flags = self.register(VMReg::Flags, VMWidth::Lower64);
+        self.define(Node::Compare(Compare::BitSet, flags, index, width))[0]
     }
 
-    pub fn unequal(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Binary(Binary::Xor, first, second))[0]
+    pub fn unequal(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Binary(Binary::Xor, first, second, width))[0]
     }
 
     pub fn variable(&self) -> Variable {
@@ -285,78 +312,89 @@ impl Builder {
         self.define(Node::Local(variable.0))[0]
     }
 
-    pub fn vector_and(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Vector(Vector::And, first, second))[0]
+    pub fn vector_and(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.bit_and(first, second, width)
     }
 
-    pub fn vector_or(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Vector(Vector::Or, first, second))[0]
+    pub fn vector_or(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.bit_or(first, second, width)
     }
 
-    pub fn vector_xor(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Vector(Vector::Xor, first, second))[0]
+    pub fn vector_xor(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.bit_xor(first, second, width)
     }
 
-    pub fn vector_and_not(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Vector(Vector::AndNot, first, second))[0]
+    pub fn vector_and_not(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Binary(Binary::AndNot, first, second, width))[0]
     }
 
-    pub fn vector_add(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Vector(Vector::Add, first, second))[0]
+    pub fn vector_add(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.add(first, second, width)
     }
 
-    pub fn vector_sub(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Vector(Vector::Sub, first, second))[0]
+    pub fn vector_sub(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.sub(first, second, width)
     }
 
-    pub fn packed_byte_equal(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Vector(Vector::PackedByteEqual, first, second))[0]
+    pub fn packed_byte_equal(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Compare(
+            Compare::PackedByteEqual,
+            first,
+            second,
+            width,
+        ))[0]
     }
 
-    pub fn vector_mul(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Vector(Vector::Mul, first, second))[0]
+    pub fn vector_mul(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.mul(first, second, width)
     }
 
-    pub fn vector_div(&self, first: Value, second: Value) -> Value {
-        self.define(Node::Vector(Vector::Div, first, second))[0]
+    pub fn vector_div(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Binary(Binary::Div, first, second, width))[0]
     }
 
-    pub fn packed_byte_mask(&self, value: Value) -> Value {
-        self.define(Node::PackedByteMask(value))[0]
+    pub fn packed_byte_mask(&self, value: Value, width: VMWidth) -> Value {
+        self.define(Node::PackedByteMask(value, width))[0]
     }
 
-    pub fn load_vector(&self) -> Value {
-        self.define(Node::LoadVector)[0]
+    pub fn load_vector(&self, width: VMWidth) -> Value {
+        self.define(Node::LoadVector(width))[0]
     }
 
-    pub fn store_merge(&self, value: Value) {
-        self.emit(Statement::StoreMerge(value));
+    pub fn store_merge(&self, value: Value, width: VMWidth) {
+        self.emit(Statement::StoreMerge(value, width));
     }
 
-    pub fn store_extend(&self, value: Value) {
-        self.emit(Statement::StoreExtend(value));
+    pub fn store_extend(&self, value: Value, width: VMWidth) {
+        self.emit(Statement::StoreExtend(value, width));
     }
 
-    pub fn load_memory(&self, address: Value) -> Value {
-        self.define(Node::LoadMemory(address))[0]
+    pub fn load_memory(&self, address: Value, width: VMWidth) -> Value {
+        self.define(Node::LoadMemory(address, width))[0]
     }
 
-    pub fn store_memory(&self, address: Value, value: Value) {
-        self.emit(Statement::StoreMemory(address, value));
+    pub fn store_memory(&self, address: Value, value: Value, width: VMWidth) {
+        self.emit(Statement::StoreMemory(address, value, width));
     }
 
-    pub fn exchange(&self, first: Value, second: Value) -> Value {
-        let value = self.define(Node::Exchange(first, second))[0];
+    pub fn exchange(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        let value = self.define(Node::Exchange(first, second, width))[0];
         self.bind(value)
     }
 
-    pub fn exchange_add(&self, first: Value, second: Value) -> (Value, Value) {
-        let results = self.define(Node::ExchangeAdd(first, second));
+    pub fn exchange_add(&self, first: Value, second: Value, width: VMWidth) -> (Value, Value) {
+        let results = self.define(Node::ExchangeAdd(first, second, width));
         (results[0], results[1])
     }
 
-    pub fn compare_exchange(&self, first: Value, second: Value, third: Value) -> Value {
-        let value = self.define(Node::CompareExchange(first, second, third))[0];
+    pub fn compare_exchange(
+        &self,
+        first: Value,
+        second: Value,
+        third: Value,
+        width: VMWidth,
+    ) -> Value {
+        let value = self.define(Node::CompareExchange(first, second, third, width))[0];
         self.bind(value)
     }
 
@@ -364,29 +402,34 @@ impl Builder {
         self.emit(Statement::Drop(value));
     }
 
-    pub fn write_register(&self, register: VMReg, value: Value) {
-        self.emit(Statement::WriteRegister(Register::Fixed(register), value));
+    pub fn write_register(&self, register: VMReg, value: Value, width: VMWidth) {
+        self.emit(Statement::WriteRegister(
+            Register::Fixed(register),
+            value,
+            width,
+        ));
     }
 
-    pub fn write_operand(&self, value: Value) {
-        self.emit(Statement::WriteRegister(Register::Operand, value));
+    pub fn write_operand(&self, value: Value, width: VMWidth) {
+        self.emit(Statement::WriteRegister(Register::Operand, value, width));
     }
 
-    pub fn write_memory(&self, address: Value, value: Value) {
-        self.emit(Statement::WriteMemory(address, value));
+    pub fn write_memory(&self, address: Value, value: Value, width: VMWidth) {
+        self.emit(Statement::WriteMemory(address, value, width));
     }
 
     pub fn push(&self, value: Value) {
-        let stack = self.register(VMReg::Rsp);
-        let width = self.constant(8);
-        let decremented = self.sub(stack, width);
+        let stack = self.register(VMReg::Rsp, VMWidth::Lower64);
+        let width = self.constant(8, VMWidth::Lower64);
+        let decremented = self.sub(stack, width, VMWidth::Lower64);
         self.emit(Statement::WriteRegister(
             Register::Fixed(VMReg::Rsp),
             decremented,
+            VMWidth::Lower64,
         ));
 
-        let stack = self.register(VMReg::Rsp);
-        self.emit(Statement::WriteMemory(stack, value));
+        let stack = self.register(VMReg::Rsp, VMWidth::Lower64);
+        self.emit(Statement::WriteMemory(stack, value, VMWidth::Lower64));
     }
 
     pub fn advance(&self, value: Value) {
@@ -403,8 +446,8 @@ impl Builder {
         (results[0], results[1])
     }
 
-    pub fn reciprocal(&self, value: Value) -> Value {
-        self.define(Node::Reciprocal(value))[0]
+    pub fn reciprocal(&self, value: Value, width: VMWidth) -> Value {
+        self.define(Node::Reciprocal(value, width))[0]
     }
 
     pub fn select(&self, selector: Value, build: impl FnOnce(&mut Select)) -> Value {

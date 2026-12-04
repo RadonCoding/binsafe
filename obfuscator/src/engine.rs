@@ -344,6 +344,7 @@ impl<'a> Engine<'a> {
             };
 
             let mut cursor = 0;
+
             let mut previous = Vec::new();
 
             while cursor < code.len() {

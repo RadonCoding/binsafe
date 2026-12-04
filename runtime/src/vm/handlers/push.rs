@@ -1,11 +1,14 @@
 use crate::{
     runtime::Runtime,
-    vm::handlers::semantic::{self, builder, Operation},
+    vm::{
+        bytecode::VMWidth,
+        handlers::semantic::{self, builder, Program},
+    },
 };
 
-pub fn operation() -> Operation {
+pub fn operation() -> Program {
     builder::build(|b| {
-        b.push(b.input(0));
+        b.push(b.input(0, VMWidth::Lower64));
     })
 }
 

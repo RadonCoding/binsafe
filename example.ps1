@@ -21,7 +21,7 @@ foreach ($argument in $Arguments) {
     if ($argument -in @("debug", "release")) {
         $Configuration = $argument
     }
-    elseif ($argument -eq "--profile") {
+    elseif ($argument -eq "profile") {
         $Profile = $true
     }
     else {

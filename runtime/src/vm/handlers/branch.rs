@@ -6,7 +6,7 @@ use crate::{
         handlers::semantic::{
             self,
             builder::{self, Builder, Value},
-            Operation,
+            Program,
         },
     },
 };
@@ -23,7 +23,7 @@ pub fn build(rt: &mut Runtime) {
     semantic::compiler::compile(rt, &operation);
 }
 
-pub fn operation(rt: &mut Runtime) -> Operation {
+pub fn operation(rt: &mut Runtime) -> Program {
     let all = keys(rt, &[VMLogic::JAND, VMLogic::CAND, VMLogic::SAND]);
     let any = keys(rt, &[VMLogic::JOR, VMLogic::COR, VMLogic::SOR]);
     let parity = keys(rt, &[VMLogic::JXOR, VMLogic::CXOR, VMLogic::SXOR]);
@@ -41,9 +41,11 @@ pub fn operation(rt: &mut Runtime) -> Operation {
         let accumulator = b.variable();
 
         b.dispatch(logic, |s| {
-            s.on(all.clone(), |b| b.set(accumulator, b.constant(1)));
+            s.on(all.clone(), |b| {
+                b.set(accumulator, b.constant(1, VMWidth::Lower64))
+            });
             s.on([any.clone(), parity.clone()].concat(), |b| {
-                b.set(accumulator, b.constant(0))
+                b.set(accumulator, b.constant(0, VMWidth::Lower64))
             });
         });
 
@@ -55,34 +57,64 @@ pub fn operation(rt: &mut Runtime) -> Operation {
             let rhs = b.decrypt(rhs);
 
             let condition = b.select(test, |s| {
-                s.on(compare, |b| b.equal(b.flag_set(lhs), rhs));
-                s.on(equal, |b| b.equal(b.flag_set(lhs), b.flag_set(rhs)));
-                s.on(unequal, |b| b.unequal(b.flag_set(lhs), b.flag_set(rhs)));
+                s.on(compare, |b| {
+                    b.equal(b.flag_set(lhs, VMWidth::Lower64), rhs, VMWidth::Lower64)
+                });
+                s.on(equal, |b| {
+                    b.equal(
+                        b.flag_set(lhs, VMWidth::Lower64),
+                        b.flag_set(rhs, VMWidth::Lower64),
+                        VMWidth::Lower64,
+                    )
+                });
+                s.on(unequal, |b| {
+                    b.unequal(
+                        b.flag_set(lhs, VMWidth::Lower64),
+                        b.flag_set(rhs, VMWidth::Lower64),
+                        VMWidth::Lower64,
+                    )
+                });
             });
 
             let fold = |b: &Builder, folded: Value| b.set(accumulator, folded);
 
             b.dispatch(logic, |s| {
                 s.on(all.clone(), |b| {
-                    fold(b, b.bit_and(b.get(accumulator), condition))
+                    fold(
+                        b,
+                        b.bit_and(b.get(accumulator), condition, VMWidth::Lower64),
+                    )
                 });
                 s.on(any.clone(), |b| {
-                    fold(b, b.bit_or(b.get(accumulator), condition))
+                    fold(b, b.bit_or(b.get(accumulator), condition, VMWidth::Lower64))
                 });
                 s.on(parity.clone(), |b| {
-                    fold(b, b.bit_xor(b.get(accumulator), condition))
+                    fold(
+                        b,
+                        b.bit_xor(b.get(accumulator), condition, VMWidth::Lower64),
+                    )
                 });
             });
         });
 
         b.when(b.get(accumulator), |b| {
             b.dispatch(logic, |s| {
-                s.on(jump, |b| b.write_register(VMReg::NBranch, b.input(0)));
-                s.on(call, |b| {
-                    b.write_register(VMReg::NBranch, b.input(0));
-                    b.push(b.register(VMReg::NExit));
+                s.on(jump, |b| {
+                    b.write_register(
+                        VMReg::NBranch,
+                        b.input(0, VMWidth::Lower64),
+                        VMWidth::Lower64,
+                    )
                 });
-                s.on(skip, |b| b.advance(b.input(0)));
+                s.on(call, |b| {
+                    b.write_register(
+                        VMReg::NBranch,
+                        b.input(0, VMWidth::Lower64),
+                        VMWidth::Lower64,
+                    );
+                    b.push(b.register(VMReg::NExit, VMWidth::Lower64));
+                });
+                s.on(skip, |b| b.advance(b.input(0, VMWidth::Lower64)));
             });
         });
     })

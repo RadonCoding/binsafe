@@ -8,8 +8,8 @@ use crate::vm::lifters::{
     xchg,
 };
 use crate::vm::snapshot::Snapshots;
-use crate::vm::transform::encrypt::Encrypt;
 use crate::vm::transform::fuse::Fuse;
+use crate::vm::transform::immediate::Immediate;
 use crate::vm::transform::mutation::Mutation;
 use crate::vm::transform::peephole::Peephole;
 use crate::vm::transform::permute::Permute;
@@ -481,7 +481,7 @@ pub enum Phase {
     Mutation,
     Permute,
     Scramble,
-    Encrypt,
+    Immediate,
     Peephole,
     Fuse,
 }
@@ -493,7 +493,7 @@ impl Phase {
             Self::Mutation => "mutation",
             Self::Permute => "permute",
             Self::Scramble => "scramble",
-            Self::Encrypt => "encrypt",
+            Self::Immediate => "immediate",
             Self::Peephole => "peephole",
             Self::Fuse => "fuse",
         }
@@ -669,6 +669,7 @@ pub fn assemble(rt: &mut Runtime, operations: &[Box<dyn Encode>]) -> Vec<u8> {
 
             bytes.push(rt.mapper.index(op));
         }
+
         bytes.extend(operation.encode(rt));
     }
     bytes
@@ -681,7 +682,7 @@ fn transforms(offset: u64, attestation: bool) -> Vec<Box<dyn Transform>> {
         Box::new(Scramble),
         Box::new(Mutation),
         Box::new(Fuse),
-        Box::new(Encrypt {
+        Box::new(Immediate {
             offset,
             attestation,
         }),

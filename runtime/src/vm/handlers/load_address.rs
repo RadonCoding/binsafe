@@ -2,32 +2,37 @@ use crate::{
     runtime::Runtime,
     vm::{
         bytecode::{VMSeg, VMWidth},
-        handlers::semantic::{self, builder, Operation},
+        handlers::semantic::{self, builder, Program},
     },
 };
 
-pub fn operation(rt: &mut Runtime) -> Operation {
+pub fn operation(rt: &mut Runtime) -> Program {
     let none = vec![rt.mapper.index(VMSeg::None) as u64];
     let gs = vec![rt.mapper.index(VMSeg::Gs) as u64];
 
     builder::build(|b| {
-        let base = b.read_register();
-        let index = b.read_register();
+        let base = b.read_register(VMWidth::Lower64);
+        let index = b.read_register(VMWidth::Lower64);
         let scale = b.read(VMWidth::Lower8);
         let displacement = b.immediate(VMWidth::SLower32);
 
         let selector = b.read(VMWidth::Lower8);
         let segment = b.select(selector, |s| {
-            s.on(none, |b| b.constant(0));
+            s.on(none, |b| b.constant(0, VMWidth::Lower64));
             s.on(gs, |b| b.segment());
         });
 
         let output = b.add(
-            b.add(b.add(base, b.mul(index, scale)), displacement),
+            b.add(
+                b.add(base, b.mul(index, scale, VMWidth::Lower64), VMWidth::Lower64),
+                displacement,
+                VMWidth::Lower64,
+            ),
             segment,
+            VMWidth::Lower64,
         );
 
-        b.outputs(vec![output]);
+        b.outputs(vec![output], VMWidth::Lower64);
     })
 }
 

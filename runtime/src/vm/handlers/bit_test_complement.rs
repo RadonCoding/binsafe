@@ -2,26 +2,37 @@ use crate::{
     runtime::Runtime,
     vm::{
         bytecode::{Flag, VMWidth},
-        handlers::semantic::{self, builder, Operation},
+        handlers::semantic::{self, builder, Program},
     },
 };
 
-pub fn operation() -> Operation {
+pub fn operation() -> Program {
     builder::build(|b| {
-        b.widths(&[VMWidth::Lower64, VMWidth::Lower32, VMWidth::Lower16]);
+        b.widths(
+            &[VMWidth::Lower64, VMWidth::Lower32, VMWidth::Lower16],
+            |width| {
+                let base = b.input(0, width);
+                let offset = b.input(1, width);
 
-        let base = b.input(0);
-        let offset = b.input(1);
+                b.outputs(
+                    vec![b.bit_xor(
+                        base,
+                        b.bit_shl(
+                            b.constant(1, width),
+                            b.bit_and(offset, b.sign_bit(width), width),
+                            width,
+                        ),
+                        width,
+                    )],
+                    width,
+                );
 
-        b.outputs(vec![b.bit_xor(
-            base,
-            b.bit_shl(b.constant(1), b.bit_and(offset, b.sign_bit())),
-        )]);
-
-        b.flags_always(vec![(
-            Flag::Carry,
-            b.bit_set(base, b.bit_and(offset, b.sign_bit())),
-        )]);
+                b.flags_always(vec![(
+                    Flag::Carry,
+                    b.bit_set(base, b.bit_and(offset, b.sign_bit(width), width), width),
+                )]);
+            },
+        );
     })
 }
 
