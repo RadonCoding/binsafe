@@ -46,5 +46,6 @@ jobs:
         with:
           default_author: github_actions
           add: "example.gif"
+          pull: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
