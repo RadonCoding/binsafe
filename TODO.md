@@ -1,3 +1,0 @@
-- Figure out a way to write immediate encryption rolling sequences as compounds.
-- Figure out a way to allow branches to be members of a compound operation. 
-- Implement a way for handlers to thread to each other without going through the dispatcher.
