@@ -1,7 +1,7 @@
 use iced_x86::code_asm::{
     ah, ax, byte_ptr, cl, dl, dword_ptr, dx, get_gpr16, get_gpr32, get_gpr8, ptr, qword_ptr, r12,
-    r13, r14, rax, rbp, rbx, rcx, rdx, rsp, word_ptr, xmm0, ymm0, AsmRegister32, AsmRegister64,
-    CodeLabel,
+    r13, r14, rax, rbp, rbx, rcx, rdx, rsp, word_ptr, xmm0, xmm1, ymm0, ymm1, AsmRegister32,
+    AsmRegister64, CodeLabel,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -855,34 +855,6 @@ impl Lowering<'_> {
             }
             &Node::LoadMemory(address, width) => self.compile_load_memory(rt, address, width),
             &Node::LoadVector(width) => self.compile_load_vector(rt, width),
-            &Node::Broadcast(inner, width) => {
-                if !matches!(width, VMWidth::Lower128 | VMWidth::Lower256) {
-                    return self.compile_node(rt, inner);
-                }
-
-                let src = self.compile_node(rt, inner);
-
-                let pinned = pinned(&[src]);
-
-                let reg = self.allocator.acquire(rt, &pinned, &[]);
-                self.allocator.copy_register(rt, src, reg);
-                self.allocator.consume(src);
-
-                let dst = self.allocator.acquire_vector(rt, &[], &[]);
-
-                rt.asm.movq(xmm(dst), reg).unwrap();
-
-                match width {
-                    VMWidth::Lower256 => rt.asm.vpbroadcastq(dst, xmm(dst)).unwrap(),
-                    VMWidth::Lower128 => rt.asm.vpbroadcastq(xmm(dst), xmm(dst)).unwrap(),
-                    _ => unreachable!(),
-                }
-
-                let tmp = self.allocator.temporary();
-                self.allocator.replace_vector(dst, tmp, true);
-
-                Reference::Value(tmp)
-            }
             &Node::PackedByteMask(value, width) => self.compile_packed_byte_mask(rt, value, width),
             &Node::WideMul(first, second, width) => {
                 if self.compiled.insert(value.node) {
@@ -2159,6 +2131,9 @@ fn compile_body(
                     Some(offset) => rt.asm.vmovups(ymm0, ptr(rbp - offset)).unwrap(),
                     None => scratch::load_256(rt, r12, ymm0),
                 }
+                let key = lowering.allocator.offset(Slot::Key(index));
+                rt.asm.vbroadcastsd(ymm1, qword_ptr(rbp - key)).unwrap();
+                rt.asm.vpxor(ymm0, ymm0, ymm1).unwrap();
                 rt.asm.vmovups(ptr(rbp - slot), ymm0).unwrap();
             }
             VMWidth::Lower128 => {
@@ -2166,6 +2141,9 @@ fn compile_body(
                     Some(offset) => rt.asm.movups(xmm0, ptr(rbp - offset)).unwrap(),
                     None => scratch::load_128(rt, r12, xmm0),
                 }
+                let key = lowering.allocator.offset(Slot::Key(index));
+                rt.asm.movddup(xmm1, qword_ptr(rbp - key)).unwrap();
+                rt.asm.pxor(xmm0, xmm1).unwrap();
                 rt.asm.movups(ptr(rbp - slot), xmm0).unwrap();
             }
             _ => {
@@ -2202,6 +2180,10 @@ fn compile_body(
             VMWidth::Lower256 if lowering.allocator.is_vector(src) => {
                 lowering.allocator.copy_vector(rt, src, ymm0);
 
+                let offset = lowering.allocator.offset(Slot::Key(operands + index));
+                rt.asm.vbroadcastsd(ymm1, qword_ptr(rbp - offset)).unwrap();
+                rt.asm.vpxor(ymm0, ymm0, ymm1).unwrap();
+
                 match outputs[index] {
                     Some(offset) => rt.asm.vmovups(ptr(rbp - offset), ymm0).unwrap(),
                     None => scratch::store_256(rt, r12, ymm0),
@@ -2209,6 +2191,10 @@ fn compile_body(
             }
             VMWidth::Lower128 if lowering.allocator.is_vector(src) => {
                 lowering.allocator.copy_vector(rt, src, ymm0);
+
+                let offset = lowering.allocator.offset(Slot::Key(operands + index));
+                rt.asm.movddup(xmm1, qword_ptr(rbp - offset)).unwrap();
+                rt.asm.pxor(xmm0, xmm1).unwrap();
 
                 match outputs[index] {
                     Some(offset) => rt.asm.movups(ptr(rbp - offset), xmm0).unwrap(),

@@ -86,7 +86,6 @@ pub enum Node {
     ExchangeAdd(Value, Value, VMWidth),
     CompareExchange(Value, Value, Value, VMWidth),
     LoadVector(VMWidth),
-    Broadcast(Value, VMWidth),
     PackedByteMask(Value, VMWidth),
     Reciprocal(Value, VMWidth),
 }
@@ -172,7 +171,6 @@ impl Node {
             | &Node::LoadMemory(value, _)
             | &Node::Unary(_, value, _)
             | &Node::Extend(value, _)
-            | &Node::Broadcast(value, _)
             | &Node::PackedByteMask(value, _)
             | &Node::Reciprocal(value, _) => vec![value],
             &Node::Binary(_, first, second, _)

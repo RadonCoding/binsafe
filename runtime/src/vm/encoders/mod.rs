@@ -69,12 +69,10 @@ pub fn identity(operation: &Box<dyn Encode>) -> usize {
     operation.as_ref() as *const dyn Encode as *const () as usize
 }
 
-/// Holds an [`Encode`]'s little-endian 64-bit per-edge XOR keys, absent until assigned.
 #[derive(Debug, Default)]
 pub struct Keys(Option<Vec<u8>>);
 
 impl Keys {
-    /// Serializes `count` keys, defaulting to identity keys when none are assigned.
     pub fn bytes(&self, count: usize) -> Vec<u8> {
         match &self.0 {
             Some(bytes) => bytes.clone(),
@@ -82,7 +80,6 @@ impl Keys {
         }
     }
 
-    /// Encrypts each of `count` keys in place against the immediate keystream, materializing identity keys first.
     pub fn seal(&mut self, count: usize, transform: &mut dyn FnMut(&mut [u8], usize)) {
         let bytes = self.0.get_or_insert_with(|| vec![0u8; count * 8]);
 
@@ -91,7 +88,6 @@ impl Keys {
         }
     }
 
-    /// Writes `key` into the `slot`-th position, materializing `count` identity keys first.
     pub fn write(&mut self, slot: usize, count: usize, key: u64) {
         let bytes = self.0.get_or_insert_with(|| vec![0u8; count * 8]);
         bytes[slot * 8..slot * 8 + 8].copy_from_slice(&key.to_le_bytes());
@@ -141,7 +137,6 @@ pub trait Encode: Debug + Any {
         0
     }
 
-    /// Mutable access to the [`Keys`] buffer, if this operation carries one.
     fn keys(&mut self) -> Option<&mut Keys> {
         None
     }

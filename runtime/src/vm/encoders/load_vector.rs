@@ -32,6 +32,7 @@ impl Encode for LoadVector {
         bytes.push(rt.mapper.index(self.source));
         bytes
     }
+
     fn keys(&mut self) -> Option<&mut Keys> {
         Some(&mut self.keys)
     }

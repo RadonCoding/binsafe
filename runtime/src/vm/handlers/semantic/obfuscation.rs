@@ -96,7 +96,6 @@ impl Rewriter {
             &Node::LoadMemory(value, width) => Node::LoadMemory(self.value(value), width),
             &Node::Unary(operator, value, width) => Node::Unary(operator, self.value(value), width),
             &Node::Extend(value, width) => Node::Extend(self.value(value), width),
-            &Node::Broadcast(value, width) => Node::Broadcast(self.value(value), width),
             &Node::PackedByteMask(value, width) => Node::PackedByteMask(self.value(value), width),
             &Node::Reciprocal(value, width) => Node::Reciprocal(self.value(value), width),
             &Node::Binary(operator, first, second, width) => {
