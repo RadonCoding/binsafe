@@ -136,6 +136,7 @@ enum Slot {
     Flags,
     Local(usize),
     Node(usize),
+    Key(usize),
     Temporary(usize),
 }
 

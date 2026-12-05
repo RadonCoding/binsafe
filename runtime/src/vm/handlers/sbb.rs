@@ -19,8 +19,11 @@ pub fn operation() -> Program {
                 let lhs = b.input(0, width);
                 let rhs = b.input(1, width);
 
-                let subtrahend =
-                    b.sub(b.sub(rhs, b.bit_not(b.flag(Flag::Carry), width), width), b.constant(1, width), width);
+                let subtrahend = b.sub(
+                    b.sub(rhs, b.bit_not(b.flag(Flag::Carry), width), width),
+                    b.constant(1, width),
+                    width,
+                );
 
                 let output = b.bind(b.sub(lhs, subtrahend, width));
 
@@ -38,13 +41,20 @@ pub fn operation() -> Program {
                     width,
                 );
                 let overflow = b.bit_set(
-                    b.bit_and(b.bit_xor(lhs, rhs, width), b.bit_xor(lhs, output, width), width),
+                    b.bit_and(
+                        b.bit_xor(lhs, rhs, width),
+                        b.bit_xor(lhs, output, width),
+                        width,
+                    ),
                     b.sign_bit(width),
                     width,
                 );
                 let parity = b.parity(output, width);
-                let auxiliary =
-                    b.bit_set(b.bit_xor(b.bit_xor(lhs, rhs, width), output, width), b.constant(4, width), width);
+                let auxiliary = b.bit_set(
+                    b.bit_xor(b.bit_xor(lhs, rhs, width), output, width),
+                    b.constant(4, width),
+                    width,
+                );
 
                 b.flags_always(vec![
                     (Flag::Zero, zero),

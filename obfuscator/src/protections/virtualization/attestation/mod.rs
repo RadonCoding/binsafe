@@ -330,7 +330,13 @@ fn hash(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
         },
     ));
 
-    instructions.extend(compute_memory(VMRegister::Rcx, VMRegister::R9, 1, 0, VMSegment::None));
+    instructions.extend(compute_memory(
+        VMRegister::Rcx,
+        VMRegister::R9,
+        1,
+        0,
+        VMSegment::None,
+    ));
     instructions.extend(store_register(VMRegister::Rcx));
 
     instructions.extend(foreach(
@@ -429,7 +435,14 @@ pub fn accumulate_memory(
     value: u64,
     expected: &mut u64,
 ) -> Vec<Box<dyn Encode>> {
-    let source = load_memory(base, VMRegister::None, 1, displacement, VMSegment::None, width);
+    let source = load_memory(
+        base,
+        VMRegister::None,
+        1,
+        displacement,
+        VMSegment::None,
+        width,
+    );
     accumulate(engine, accumulator, source, value, expected)
 }
 

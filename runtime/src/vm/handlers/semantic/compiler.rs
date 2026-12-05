@@ -2061,10 +2061,11 @@ fn frame(operation: &Operation, widths: &[VMWidth]) -> i32 {
     let operands = operation.operands();
     let flags = !operation.flags.is_empty();
     let locals = operation.locals();
-    let node_slots = operation.nodes();
+    let nodes = operation.nodes();
     let temporaries = operation.temporaries();
+    let keys = operands + operation.outputs.as_ref().map_or(0, |values| values.len());
 
-    let slots = operands + flags as usize + locals + node_slots + temporaries;
+    let slots = operands + flags as usize + locals + nodes + keys + temporaries;
 
     ((slots as i32 * cell(widths)) + 15) & !15
 }
@@ -2120,6 +2121,8 @@ fn compile_body(
     let flags = !operation.flags.is_empty();
     let locals = operation.locals();
     let nodes = operation.nodes();
+    let produces = operation.outputs.as_ref().map_or(0, |values| values.len());
+    let keys = operands + produces;
 
     let mut widths = vec![VMWidth::Lower64; operands];
 
@@ -2131,9 +2134,20 @@ fn compile_body(
 
     let mut lowering = Lowering {
         nodes: &operation.nodes,
-        allocator: Allocator::new(operands, locals, nodes, width, flags),
+        allocator: Allocator::new(operands, locals, nodes, keys, width, flags),
         compiled: HashSet::new(),
     };
+
+    // Decrypt each key against the immediate keystream and stash it for the edge XORs below:
+    for index in 0..keys {
+        let slot = lowering.allocator.offset(Slot::Key(index));
+        bytecode::read_qword(rt, r13, rax);
+        register::load(rt, r12, rcx, VMRegister::VImmMul);
+        rt.asm.imul_2(rax, rcx).unwrap();
+        register::load(rt, r12, rcx, VMRegister::VImmAdd);
+        rt.asm.sub(rax, rcx).unwrap();
+        rt.asm.mov(qword_ptr(rbp - slot), rax).unwrap();
+    }
 
     for index in (0..operands).rev() {
         let slot = lowering.allocator.offset(Slot::Input(index));
@@ -2159,6 +2173,9 @@ fn compile_body(
                     Some(offset) => rt.asm.mov(rax, qword_ptr(rbp - offset)).unwrap(),
                     None => scratch::load(rt, r12, rax),
                 }
+                let key = lowering.allocator.offset(Slot::Key(index));
+                rt.asm.mov(rcx, qword_ptr(rbp - key)).unwrap();
+                rt.asm.xor(rax, rcx).unwrap();
                 rt.asm.mov(qword_ptr(rbp - slot), rax).unwrap();
             }
         }
@@ -2172,7 +2189,7 @@ fn compile_body(
 
     lowering.allocator.dump(rt);
 
-    lowering.allocator = Allocator::new(operands, locals, nodes, width, flags);
+    lowering.allocator = Allocator::new(operands, locals, nodes, keys, width, flags);
 
     let Some(values) = &operation.outputs else {
         return;
@@ -2201,6 +2218,11 @@ fn compile_body(
             _ => {
                 let dst = lowering.allocator.acquire(rt, &[], &[]);
                 lowering.allocator.copy_register(rt, src, dst);
+
+                let key = lowering.allocator.acquire(rt, &[], &[dst]);
+                let offset = lowering.allocator.offset(Slot::Key(operands + index));
+                rt.asm.mov(key, qword_ptr(rbp - offset)).unwrap();
+                rt.asm.xor(dst, key).unwrap();
 
                 match outputs[index] {
                     Some(offset) => rt.asm.mov(qword_ptr(rbp - offset), dst).unwrap(),

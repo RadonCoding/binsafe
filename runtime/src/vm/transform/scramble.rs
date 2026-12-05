@@ -179,6 +179,7 @@ fn placeholder(
     procedure.push(Box::new(LoadImmediate {
         width: VMWidth::SLower8,
         source: vec![0],
+        keys: Default::default(),
     }));
     procedure.push(Box::new(if fallthrough {
         Branch::fallthrough(mapper)

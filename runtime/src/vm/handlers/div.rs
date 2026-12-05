@@ -20,8 +20,12 @@ pub fn operation() -> Program {
                 VMWidth::SLower8,
             ],
             |width| {
-                let (quotient, remainder) =
-                    b.div(b.input(0, width), b.input(1, width), b.input(2, width), width);
+                let (quotient, remainder) = b.div(
+                    b.input(0, width),
+                    b.input(1, width),
+                    b.input(2, width),
+                    width,
+                );
 
                 b.outputs(vec![remainder, quotient], width);
             },

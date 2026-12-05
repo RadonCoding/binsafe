@@ -20,18 +20,22 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
             operations.push(Box::new(LoadRegister {
                 width: destination_width,
                 source: destination_register,
+                keys: Default::default(),
             }));
             operations.push(Box::new(LoadRegister {
                 width: destination_width,
                 source: source_register,
+                keys: Default::default(),
             }));
             operations.push(Box::new(StoreRegister {
                 width: destination_width,
                 destination: destination_register,
+                keys: Default::default(),
             }));
             operations.push(Box::new(StoreRegister {
                 width: source_width,
                 destination: source_register,
+                keys: Default::default(),
             }));
         }
         (OpKind::Memory, OpKind::Register) => {
@@ -53,15 +57,19 @@ fn exchange(operations: &mut Vec<Box<dyn Encode>>, instruction: &Instruction, re
     operations.push(Box::new(LoadRegister {
         width: destination_width,
         source: destination_register,
+        keys: Default::default(),
     }));
     operations.push(Box::new(LoadAddress {
         source: VMMemory::from(instruction),
+        keys: Default::default(),
     }));
     operations.push(Box::new(Exchange {
         width: destination_width,
+        keys: Default::default(),
     }));
     operations.push(Box::new(StoreRegister {
         width: destination_width,
         destination: destination_register,
+        keys: Default::default(),
     }));
 }

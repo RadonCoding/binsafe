@@ -10,7 +10,10 @@ pub fn operation() -> Program {
     builder::build(|b| {
         b.write_register(
             VMRegister::NBranch,
-            b.memory(b.register(VMRegister::Rsp, VMWidth::Lower64), VMWidth::Lower64),
+            b.memory(
+                b.register(VMRegister::Rsp, VMWidth::Lower64),
+                VMWidth::Lower64,
+            ),
             VMWidth::Lower64,
         );
         b.write_register(

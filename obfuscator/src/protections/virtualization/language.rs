@@ -35,6 +35,7 @@ pub fn immediate(value: u64) -> Vec<Box<dyn Encode>> {
     vec![Box::new(LoadImmediate {
         width: VMWidth::Lower64,
         source: value.to_le_bytes().to_vec(),
+        keys: Default::default(),
     })]
 }
 
@@ -49,13 +50,16 @@ pub fn skip<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
     instructions.push(Box::new(LoadRegister {
         width: VMWidth::Lower64,
         source: register,
+        keys: Default::default(),
     }));
     instructions.push(Box::new(LoadRegister {
         width: VMWidth::Lower64,
         source: register,
+        keys: Default::default(),
     }));
     instructions.push(Box::new(And {
         width: VMWidth::Lower64,
+        keys: Default::default(),
     }));
     instructions.push(Box::new(Discard::new()));
     instructions.push(Box::new(Block::skip(VMLogic::SAND, vec![condition], body)));
@@ -88,18 +92,21 @@ pub fn foreach<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
             operations.push(Box::new(LoadImmediate {
                 width: VMWidth::Lower64,
                 source: (value as u64).to_le_bytes().to_vec(),
+                keys: Default::default(),
             }));
         }
         Bound::Register(reg) => {
             operations.push(Box::new(LoadRegister {
                 width: VMWidth::Lower64,
                 source: reg,
+                keys: Default::default(),
             }));
         }
     }
 
     operations.push(Box::new(Sub {
         width: VMWidth::Lower64,
+        keys: Default::default(),
     }));
     operations.push(Box::new(Discard::new()));
 
@@ -109,10 +116,12 @@ pub fn foreach<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
     operations.push(Box::new(LoadImmediate {
         width: VMWidth::SLower16,
         source: vec![0, 0],
+        keys: Default::default(),
     }));
     operations.push(Box::new(Branch {
         logic: VMLogic::SAND,
         conditions: vec![VMCondition::cmp(&mut engine.rt.mapper, Flag::Carry, 1)],
+        keys: Default::default(),
     }));
 
     jumps.push(Jump {
@@ -125,9 +134,7 @@ pub fn foreach<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
     match bound {
         Bound::Register(register) => {
             let condition = VMCondition::cmp(&mut engine.rt.mapper, Flag::Zero, 1);
-            skip(engine, register, condition, |_| {
-                vec![block]
-            })
+            skip(engine, register, condition, |_| vec![block])
         }
         Bound::Immediate(_) => vec![block],
     }
@@ -150,13 +157,16 @@ pub fn repeat<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
     operations.push(Box::new(LoadRegister {
         width: VMWidth::Lower64,
         source: register,
+        keys: Default::default(),
     }));
     operations.push(Box::new(LoadRegister {
         width: VMWidth::Lower64,
         source: register,
+        keys: Default::default(),
     }));
     operations.push(Box::new(And {
         width: VMWidth::Lower64,
+        keys: Default::default(),
     }));
     operations.push(Box::new(Discard::new()));
 
@@ -164,10 +174,12 @@ pub fn repeat<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
     operations.push(Box::new(LoadImmediate {
         width: VMWidth::SLower16,
         source: vec![0, 0],
+        keys: Default::default(),
     }));
     operations.push(Box::new(Branch {
         logic: VMLogic::SAND,
         conditions: vec![condition],
+        keys: Default::default(),
     }));
 
     vec![Box::new(Block::new(
@@ -200,10 +212,12 @@ pub fn forever<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
     operations.push(Box::new(LoadImmediate {
         width: VMWidth::SLower16,
         source: vec![0, 0],
+        keys: Default::default(),
     }));
     operations.push(Box::new(Branch {
         logic: VMLogic::SAND,
         conditions: vec![VMCondition::cmp(&mut engine.rt.mapper, Flag::Carry, 1)],
+        keys: Default::default(),
     }));
 
     vec![Box::new(Block::new(
@@ -217,7 +231,13 @@ pub fn forever<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
 
 pub fn compute_data(engine: &mut Engine, def: DataDef) -> Vec<Box<dyn Encode>> {
     let displacement = engine.rt.lookup(engine.rt.data_labels[&def]) as i32;
-    compute_memory(VMRegister::VImage, VMRegister::None, 1, displacement, VMSegment::None)
+    compute_memory(
+        VMRegister::VImage,
+        VMRegister::None,
+        1,
+        displacement,
+        VMSegment::None,
+    )
 }
 
 pub fn load_data(engine: &mut Engine, def: DataDef, width: VMWidth) -> Vec<Box<dyn Encode>> {
@@ -261,11 +281,16 @@ pub fn store_data_at(engine: &mut Engine, def: DataDef, offset: i32) -> Vec<Box<
     ));
     instructions.push(Box::new(StoreMemory {
         width: VMWidth::Lower64,
+        keys: Default::default(),
     }));
     instructions
 }
 
-pub fn load_absolute(engine: &mut Engine, def: DataDef, register: VMRegister) -> Vec<Box<dyn Encode>> {
+pub fn load_absolute(
+    engine: &mut Engine,
+    def: DataDef,
+    register: VMRegister,
+) -> Vec<Box<dyn Encode>> {
     let mut operations = Vec::<Box<dyn Encode>>::new();
 
     operations.extend(compute_data(engine, def));
@@ -292,12 +317,15 @@ pub fn timestamp() -> Vec<Box<dyn Encode>> {
         Box::new(LoadImmediate {
             width: VMWidth::Lower64,
             source: 0x20u64.to_le_bytes().to_vec(),
+            keys: Default::default(),
         }),
         Box::new(Shl {
             width: VMWidth::Lower64,
+            keys: Default::default(),
         }),
         Box::new(Or {
             width: VMWidth::Lower64,
+            keys: Default::default(),
         }),
     ]
 }
@@ -322,10 +350,12 @@ pub fn set_register(register: VMRegister, value: u64) -> Vec<Box<dyn Encode>> {
         Box::new(LoadImmediate {
             width: VMWidth::Lower64,
             source: value.to_le_bytes().to_vec(),
+            keys: Default::default(),
         }),
         Box::new(StoreRegister {
             width: VMWidth::Lower64,
             destination: register,
+            keys: Default::default(),
         }),
     ]
 }
@@ -335,17 +365,21 @@ pub fn increment(register: VMRegister, amount: u64) -> Vec<Box<dyn Encode>> {
         Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: register,
+            keys: Default::default(),
         }),
         Box::new(LoadImmediate {
             width: VMWidth::Lower64,
             source: amount.to_le_bytes().to_vec(),
+            keys: Default::default(),
         }),
         Box::new(Add {
             width: VMWidth::Lower64,
+            keys: Default::default(),
         }),
         Box::new(StoreRegister {
             width: VMWidth::Lower64,
             destination: register,
+            keys: Default::default(),
         }),
     ]
 }
@@ -355,17 +389,21 @@ pub fn reserve(amount: u64) -> Vec<Box<dyn Encode>> {
         Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: VMRegister::Rsp,
+            keys: Default::default(),
         }),
         Box::new(LoadImmediate {
             width: VMWidth::Lower64,
             source: amount.to_le_bytes().to_vec(),
+            keys: Default::default(),
         }),
         Box::new(Sub {
             width: VMWidth::Lower64,
+            keys: Default::default(),
         }),
         Box::new(StoreRegister {
             width: VMWidth::Lower64,
             destination: VMRegister::Rsp,
+            keys: Default::default(),
         }),
     ]
 }
@@ -375,17 +413,21 @@ pub fn release(amount: u64) -> Vec<Box<dyn Encode>> {
         Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: VMRegister::Rsp,
+            keys: Default::default(),
         }),
         Box::new(LoadImmediate {
             width: VMWidth::Lower64,
             source: amount.to_le_bytes().to_vec(),
+            keys: Default::default(),
         }),
         Box::new(Add {
             width: VMWidth::Lower64,
+            keys: Default::default(),
         }),
         Box::new(StoreRegister {
             width: VMWidth::Lower64,
             destination: VMRegister::Rsp,
+            keys: Default::default(),
         }),
     ]
 }
@@ -395,6 +437,7 @@ pub fn invoke(engine: &mut Engine, target: VMRegister) -> Vec<Box<dyn Encode>> {
         Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: target,
+            keys: Default::default(),
         }),
         Box::new(Branch::call(&mut engine.rt.mapper)),
     ]
@@ -402,7 +445,10 @@ pub fn invoke(engine: &mut Engine, target: VMRegister) -> Vec<Box<dyn Encode>> {
 
 pub fn import(engine: &mut Engine, def: ImportDef) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
-    instructions.extend(set_register(VMRegister::Rcx, engine.rt.mapper.index(def) as u64));
+    instructions.extend(set_register(
+        VMRegister::Rcx,
+        engine.rt.mapper.index(def) as u64,
+    ));
     instructions.extend(call(engine, FnDef::Resolve));
     instructions
 }
@@ -418,6 +464,7 @@ pub fn call(engine: &mut Engine, def: FnDef) -> Vec<Box<dyn Encode>> {
                 displacement,
                 segment: VMSegment::None,
             },
+            keys: Default::default(),
         }),
         Box::new(Branch::call(&mut engine.rt.mapper)),
     ]
@@ -427,6 +474,7 @@ pub fn load_register(source: VMRegister) -> Vec<Box<dyn Encode>> {
     vec![Box::new(LoadRegister {
         width: VMWidth::Lower64,
         source,
+        keys: Default::default(),
     })]
 }
 
@@ -434,6 +482,7 @@ pub fn store_register(destination: VMRegister) -> Vec<Box<dyn Encode>> {
     vec![Box::new(StoreRegister {
         width: VMWidth::Lower64,
         destination,
+        keys: Default::default(),
     })]
 }
 
@@ -444,14 +493,17 @@ pub fn mask(source: Option<VMRegister>, mask: u64) -> Vec<Box<dyn Encode>> {
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source,
+            keys: Default::default(),
         }));
     }
     instructions.push(Box::new(LoadImmediate {
         width: VMWidth::Lower64,
         source: mask.to_le_bytes().to_vec(),
+        keys: Default::default(),
     }));
     instructions.push(Box::new(And {
         width: VMWidth::Lower64,
+        keys: Default::default(),
     }));
     instructions
 }
@@ -463,16 +515,19 @@ pub fn sub(a: Option<VMRegister>, b: Option<VMRegister>) -> Vec<Box<dyn Encode>>
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: reg,
+            keys: Default::default(),
         }));
     }
     if let Some(reg) = b {
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: reg,
+            keys: Default::default(),
         }));
     }
     instructions.push(Box::new(Sub {
         width: VMWidth::Lower64,
+        keys: Default::default(),
     }));
     instructions
 }
@@ -484,16 +539,19 @@ pub fn add(a: Option<VMRegister>, b: Option<VMRegister>) -> Vec<Box<dyn Encode>>
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: reg,
+            keys: Default::default(),
         }));
     }
     if let Some(reg) = b {
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: reg,
+            keys: Default::default(),
         }));
     }
     instructions.push(Box::new(Add {
         width: VMWidth::Lower64,
+        keys: Default::default(),
     }));
     instructions
 }
@@ -505,16 +563,19 @@ pub fn mul_lower(a: Option<VMRegister>, b: Option<VMRegister>) -> Vec<Box<dyn En
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: reg,
+            keys: Default::default(),
         }));
     }
     if let Some(reg) = b {
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: reg,
+            keys: Default::default(),
         }));
     }
     instructions.push(Box::new(Mul {
         width: VMWidth::SLower64,
+        keys: Default::default(),
     }));
     instructions.push(Box::new(Push::new()));
     instructions.push(Box::new(Discard::new()));
@@ -530,16 +591,19 @@ pub fn mul_higher(a: Option<VMRegister>, b: Option<VMRegister>) -> Vec<Box<dyn E
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: reg,
+            keys: Default::default(),
         }));
     }
     if let Some(reg) = b {
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: reg,
+            keys: Default::default(),
         }));
     }
     instructions.push(Box::new(Mul {
         width: VMWidth::Lower64,
+        keys: Default::default(),
     }));
     instructions.push(Box::new(Discard::new()));
 
@@ -553,16 +617,19 @@ pub fn xor(a: Option<VMRegister>, b: Option<VMRegister>) -> Vec<Box<dyn Encode>>
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: reg,
+            keys: Default::default(),
         }));
     }
     if let Some(reg) = b {
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: reg,
+            keys: Default::default(),
         }));
     }
     instructions.push(Box::new(Xor {
         width: VMWidth::Lower64,
+        keys: Default::default(),
     }));
     instructions
 }
@@ -574,16 +641,19 @@ pub fn and(a: Option<VMRegister>, b: Option<VMRegister>) -> Vec<Box<dyn Encode>>
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: reg,
+            keys: Default::default(),
         }));
     }
     if let Some(reg) = b {
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: reg,
+            keys: Default::default(),
         }));
     }
     instructions.push(Box::new(And {
         width: VMWidth::Lower64,
+        keys: Default::default(),
     }));
     instructions
 }
@@ -595,16 +665,19 @@ pub fn or(a: Option<VMRegister>, b: Option<VMRegister>) -> Vec<Box<dyn Encode>> 
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: reg,
+            keys: Default::default(),
         }));
     }
     if let Some(reg) = b {
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: reg,
+            keys: Default::default(),
         }));
     }
     instructions.push(Box::new(Or {
         width: VMWidth::Lower64,
+        keys: Default::default(),
     }));
     instructions
 }
@@ -616,16 +689,19 @@ pub fn shr(a: Option<VMRegister>, b: Option<VMRegister>) -> Vec<Box<dyn Encode>>
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: reg,
+            keys: Default::default(),
         }));
     }
     if let Some(reg) = b {
         instructions.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: reg,
+            keys: Default::default(),
         }));
     }
     instructions.push(Box::new(Shr {
         width: VMWidth::Lower64,
+        keys: Default::default(),
     }));
     instructions
 }
@@ -645,6 +721,7 @@ pub fn compute_memory(
             displacement,
             segment,
         },
+        keys: Default::default(),
     })]
 }
 
@@ -658,7 +735,10 @@ pub fn load_memory(
 ) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
     instructions.extend(compute_memory(base, index, scale, displacement, segment));
-    instructions.push(Box::new(LoadMemory { width }));
+    instructions.push(Box::new(LoadMemory {
+        keys: Default::default(),
+        width,
+    }));
     instructions
 }
 
@@ -673,6 +753,7 @@ pub fn store_immediate(
         Box::new(LoadImmediate {
             width: VMWidth::Lower64,
             source: value.to_le_bytes().to_vec(),
+            keys: Default::default(),
         }),
         Box::new(LoadAddress {
             source: VMMemory {
@@ -682,9 +763,11 @@ pub fn store_immediate(
                 displacement,
                 segment: VMSegment::None,
             },
+            keys: Default::default(),
         }),
         Box::new(StoreMemory {
             width: VMWidth::Lower64,
+            keys: Default::default(),
         }),
     ]
 }
@@ -696,13 +779,16 @@ pub fn flag(engine: &mut Engine, flag: Flag) -> Vec<Box<dyn Encode>> {
         Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: VMRegister::Flags,
+            keys: Default::default(),
         }),
         Box::new(LoadImmediate {
             width: VMWidth::Lower64,
             source: mask.to_le_bytes().to_vec(),
+            keys: Default::default(),
         }),
         Box::new(And {
             width: VMWidth::Lower64,
+            keys: Default::default(),
         }),
     ]
 }

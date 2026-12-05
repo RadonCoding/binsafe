@@ -8,7 +8,10 @@ use crate::vm::encoders::store_memory::StoreMemory;
 use crate::vm::encoders::store_register::StoreRegister;
 use crate::vm::encoders::Encode;
 
-pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
+pub fn encode(
+    mapper: &mut crate::mapper::Mapper,
+    instruction: &Instruction,
+) -> Option<Vec<Box<dyn Encode>>> {
     let code = instruction.code();
 
     let (logic, conditions) = match code {
@@ -25,9 +28,15 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
             ],
         ),
         // SETAE = CF=0
-        Code::Setae_rm8 => (VMLogic::SAND, vec![VMCondition::cmp(mapper, Flag::Carry, 1)]),
+        Code::Setae_rm8 => (
+            VMLogic::SAND,
+            vec![VMCondition::cmp(mapper, Flag::Carry, 1)],
+        ),
         // SETB = CF=1
-        Code::Setb_rm8 => (VMLogic::SAND, vec![VMCondition::cmp(mapper, Flag::Carry, 0)]),
+        Code::Setb_rm8 => (
+            VMLogic::SAND,
+            vec![VMCondition::cmp(mapper, Flag::Carry, 0)],
+        ),
         // SETBE = CF=1 OR ZF=1
         Code::Setbe_rm8 => (
             VMLogic::SAND,
@@ -63,15 +72,27 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
             ],
         ),
         // SETNO = OF=0
-        Code::Setno_rm8 => (VMLogic::SAND, vec![VMCondition::cmp(mapper, Flag::Overflow, 1)]),
+        Code::Setno_rm8 => (
+            VMLogic::SAND,
+            vec![VMCondition::cmp(mapper, Flag::Overflow, 1)],
+        ),
         // SETNP = PF=0
-        Code::Setnp_rm8 => (VMLogic::SAND, vec![VMCondition::cmp(mapper, Flag::Parity, 1)]),
+        Code::Setnp_rm8 => (
+            VMLogic::SAND,
+            vec![VMCondition::cmp(mapper, Flag::Parity, 1)],
+        ),
         // SETNS = SF=0
         Code::Setns_rm8 => (VMLogic::SAND, vec![VMCondition::cmp(mapper, Flag::Sign, 1)]),
         // SETO = OF=1
-        Code::Seto_rm8 => (VMLogic::SAND, vec![VMCondition::cmp(mapper, Flag::Overflow, 0)]),
+        Code::Seto_rm8 => (
+            VMLogic::SAND,
+            vec![VMCondition::cmp(mapper, Flag::Overflow, 0)],
+        ),
         // SETP = PF=1
-        Code::Setp_rm8 => (VMLogic::SAND, vec![VMCondition::cmp(mapper, Flag::Parity, 0)]),
+        Code::Setp_rm8 => (
+            VMLogic::SAND,
+            vec![VMCondition::cmp(mapper, Flag::Parity, 0)],
+        ),
         // SETS = SF=1
         Code::Sets_rm8 => (VMLogic::SAND, vec![VMCondition::cmp(mapper, Flag::Sign, 0)]),
         _ => panic!("unsupported code: {:?}", instruction.code()),
@@ -81,12 +102,14 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
         Box::new(LoadImmediate {
             width: VMWidth::Lower8,
             source: vec![0],
+            keys: Default::default(),
         })
     };
     let one = || -> Box<dyn Encode> {
         Box::new(LoadImmediate {
             width: VMWidth::Lower8,
             source: vec![1],
+            keys: Default::default(),
         })
     };
 
@@ -102,12 +125,14 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
             operations.push(Box::new(StoreRegister {
                 width: VMWidth::Lower8,
                 destination: destination_register,
+                keys: Default::default(),
             }));
             body = vec![
                 one(),
                 Box::new(StoreRegister {
                     width: VMWidth::Lower8,
                     destination: destination_register,
+                    keys: Default::default(),
                 }),
             ];
         }
@@ -115,17 +140,21 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
             operations.push(zero());
             operations.push(Box::new(LoadAddress {
                 source: VMMemory::from(instruction),
+                keys: Default::default(),
             }));
             operations.push(Box::new(StoreMemory {
                 width: VMWidth::Lower8,
+                keys: Default::default(),
             }));
             body = vec![
                 one(),
                 Box::new(LoadAddress {
                     source: VMMemory::from(instruction),
+                    keys: Default::default(),
                 }),
                 Box::new(StoreMemory {
                     width: VMWidth::Lower8,
+                    keys: Default::default(),
                 }),
             ];
         }

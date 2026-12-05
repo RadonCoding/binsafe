@@ -14,19 +14,31 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     match instruction.op1_kind() {
         OpKind::Register => {
             let source = VMVector::from(instruction.op1_register());
-            operations.push(Box::new(LoadVector { width, source }));
+            operations.push(Box::new(LoadVector {
+                width,
+                source,
+                keys: Default::default(),
+            }));
         }
         OpKind::Memory => {
             operations.push(Box::new(LoadAddress {
                 source: VMMemory::from(instruction),
+                keys: Default::default(),
             }));
-            operations.push(Box::new(LoadMemory { width }));
+            operations.push(Box::new(LoadMemory {
+                keys: Default::default(),
+                width,
+            }));
         }
         _ => unreachable!(),
     }
 
     operations.push(Box::new(Reciprocal::new()));
-    operations.push(Box::new(StoreMerge { width, destination }));
+    operations.push(Box::new(StoreMerge {
+        width,
+        destination,
+        keys: Default::default(),
+    }));
 
     Some(operations)
 }

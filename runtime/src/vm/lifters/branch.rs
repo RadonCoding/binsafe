@@ -9,7 +9,10 @@ use crate::vm::encoders::load_register::LoadRegister;
 use crate::vm::encoders::{branch::Branch, Encode};
 use crate::vm::lifters::operation_width;
 
-pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
+pub fn encode(
+    mapper: &mut crate::mapper::Mapper,
+    instruction: &Instruction,
+) -> Option<Vec<Box<dyn Encode>>> {
     let code = instruction.code();
 
     match code {
@@ -20,6 +23,7 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
                     Box::new(LoadRegister {
                         width: VMWidth::Lower64,
                         source: source_register,
+                        keys: Default::default(),
                     }),
                     Box::new(Branch::jump(mapper)),
                 ])
@@ -27,9 +31,11 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
             OpKind::Memory => Some(vec![
                 Box::new(LoadAddress {
                     source: VMMemory::from(instruction),
+                    keys: Default::default(),
                 }),
                 Box::new(LoadMemory {
                     width: VMWidth::Lower64,
+                    keys: Default::default(),
                 }),
                 Box::new(Branch::jump(mapper)),
             ]),
@@ -48,6 +54,7 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
                         displacement,
                         segment: VMSegment::None,
                     },
+                    keys: Default::default(),
                 }),
                 Box::new(Branch::jump(mapper)),
             ])
@@ -65,6 +72,7 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
                         displacement,
                         segment: VMSegment::None,
                     },
+                    keys: Default::default(),
                 }),
                 Box::new(Branch::call(mapper)),
             ])
@@ -87,8 +95,11 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
                 Box::new(LoadImmediate {
                     width: immediate_width,
                     source: immediate_source.to_le_bytes()[..immediate_width.size()].to_vec(),
+                    keys: Default::default(),
                 }),
-                Box::new(Back),
+                Box::new(Back {
+                    keys: Default::default(),
+                }),
             ])
         }
 
@@ -99,6 +110,7 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
                     Box::new(LoadRegister {
                         width: VMWidth::Lower64,
                         source: source_register,
+                        keys: Default::default(),
                     }),
                     Box::new(Branch::call(mapper)),
                 ])
@@ -106,9 +118,11 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
             OpKind::Memory => Some(vec![
                 Box::new(LoadAddress {
                     source: VMMemory::from(instruction),
+                    keys: Default::default(),
                 }),
                 Box::new(LoadMemory {
                     width: VMWidth::Lower64,
+                    keys: Default::default(),
                 }),
                 Box::new(Branch::call(mapper)),
             ]),
@@ -128,13 +142,15 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
                     ],
                 ),
                 // JAE = CF=0
-                Code::Jae_rel32_64 | Code::Jae_rel8_64 => {
-                    (VMLogic::JAND, vec![VMCondition::cmp(mapper, Flag::Carry, 0)])
-                }
+                Code::Jae_rel32_64 | Code::Jae_rel8_64 => (
+                    VMLogic::JAND,
+                    vec![VMCondition::cmp(mapper, Flag::Carry, 0)],
+                ),
                 // JB = CF=1
-                Code::Jb_rel32_64 | Code::Jb_rel8_64 => {
-                    (VMLogic::JAND, vec![VMCondition::cmp(mapper, Flag::Carry, 1)])
-                }
+                Code::Jb_rel32_64 | Code::Jb_rel8_64 => (
+                    VMLogic::JAND,
+                    vec![VMCondition::cmp(mapper, Flag::Carry, 1)],
+                ),
                 // JBE = CF=1 OR ZF=1
                 Code::Jbe_rel32_64 | Code::Jbe_rel8_64 => (
                     VMLogic::JOR,
@@ -178,25 +194,29 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
                     (VMLogic::JAND, vec![VMCondition::cmp(mapper, Flag::Zero, 0)])
                 }
                 // JNO = OF=0
-                Code::Jno_rel32_64 | Code::Jno_rel8_64 => {
-                    (VMLogic::JAND, vec![VMCondition::cmp(mapper, Flag::Overflow, 0)])
-                }
+                Code::Jno_rel32_64 | Code::Jno_rel8_64 => (
+                    VMLogic::JAND,
+                    vec![VMCondition::cmp(mapper, Flag::Overflow, 0)],
+                ),
                 // JNP = PF=0
-                Code::Jnp_rel32_64 | Code::Jnp_rel8_64 => {
-                    (VMLogic::JAND, vec![VMCondition::cmp(mapper, Flag::Parity, 0)])
-                }
+                Code::Jnp_rel32_64 | Code::Jnp_rel8_64 => (
+                    VMLogic::JAND,
+                    vec![VMCondition::cmp(mapper, Flag::Parity, 0)],
+                ),
                 // JNS = SF=0
                 Code::Jns_rel32_64 | Code::Jns_rel8_64 => {
                     (VMLogic::JAND, vec![VMCondition::cmp(mapper, Flag::Sign, 0)])
                 }
                 // JO = OF=1
-                Code::Jo_rel32_64 | Code::Jo_rel8_64 => {
-                    (VMLogic::JAND, vec![VMCondition::cmp(mapper, Flag::Overflow, 1)])
-                }
+                Code::Jo_rel32_64 | Code::Jo_rel8_64 => (
+                    VMLogic::JAND,
+                    vec![VMCondition::cmp(mapper, Flag::Overflow, 1)],
+                ),
                 // JP = PF=1
-                Code::Jp_rel32_64 | Code::Jp_rel8_64 => {
-                    (VMLogic::JAND, vec![VMCondition::cmp(mapper, Flag::Parity, 1)])
-                }
+                Code::Jp_rel32_64 | Code::Jp_rel8_64 => (
+                    VMLogic::JAND,
+                    vec![VMCondition::cmp(mapper, Flag::Parity, 1)],
+                ),
                 // JS = SF=1
                 Code::Js_rel32_64 | Code::Js_rel8_64 => {
                     (VMLogic::JAND, vec![VMCondition::cmp(mapper, Flag::Sign, 1)])
@@ -213,8 +233,13 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
                         displacement,
                         segment: VMSegment::None,
                     },
+                    keys: Default::default(),
                 }),
-                Box::new(Branch { logic, conditions }),
+                Box::new(Branch {
+                    logic,
+                    conditions,
+                    keys: Default::default(),
+                }),
             ])
         }
     }

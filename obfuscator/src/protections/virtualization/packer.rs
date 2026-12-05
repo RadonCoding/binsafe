@@ -261,9 +261,16 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
                 VMSegment::None,
                 VMWidth::Lower64,
             ));
-            body.extend(compute_memory(VMRegister::R8, VMRegister::Rax, 1, 0, VMSegment::None));
+            body.extend(compute_memory(
+                VMRegister::R8,
+                VMRegister::Rax,
+                1,
+                0,
+                VMSegment::None,
+            ));
             body.push(Box::new(StoreMemory {
                 width: VMWidth::Lower64,
+                keys: Default::default(),
             }));
             body
         },
@@ -327,6 +334,7 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
         ));
         instructions.push(Box::new(StoreMemory {
             width: VMWidth::Lower64,
+            keys: Default::default(),
         }));
         // RtlDecompressBuffer
         instructions.extend(invoke(engine, VMRegister::Rax));
@@ -359,6 +367,7 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
         ));
         instructions.push(Box::new(StoreMemory {
             width: VMWidth::Lower64,
+            keys: Default::default(),
         }));
     }
 
@@ -417,6 +426,7 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
         ));
         instructions.push(Box::new(StoreMemory {
             width: VMWidth::Lower64,
+            keys: Default::default(),
         }));
     }
 
@@ -460,7 +470,10 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
         // dwSize -> RDX
         instructions.extend(set_register(VMRegister::Rdx, size as u64));
         // flNewProtect -> R8
-        instructions.extend(set_register(VMRegister::R8, protection(section.characteristics)));
+        instructions.extend(set_register(
+            VMRegister::R8,
+            protection(section.characteristics),
+        ));
         // ALLOCATE lpflOldProtect
         instructions.extend(compute_memory(
             VMRegister::Rsp,
@@ -497,6 +510,7 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
     ));
     instructions.push(Box::new(StoreMemory {
         width: VMWidth::Lower64,
+        keys: Default::default(),
     }));
 
     // Compute original entry point:

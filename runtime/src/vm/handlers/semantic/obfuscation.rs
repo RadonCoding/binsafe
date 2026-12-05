@@ -121,9 +121,12 @@ impl Rewriter {
             &Node::ExchangeAdd(first, second, width) => {
                 Node::ExchangeAdd(self.value(first), self.value(second), width)
             }
-            &Node::Div(first, second, third, width) => {
-                Node::Div(self.value(first), self.value(second), self.value(third), width)
-            }
+            &Node::Div(first, second, third, width) => Node::Div(
+                self.value(first),
+                self.value(second),
+                self.value(third),
+                width,
+            ),
             &Node::CompareExchange(first, second, third, width) => Node::CompareExchange(
                 self.value(first),
                 self.value(second),
@@ -401,9 +404,7 @@ impl Rewriter {
             &Statement::StoreMemory(address, value, width) => {
                 Statement::StoreMemory(self.value(address), self.value(value), width)
             }
-            &Statement::StoreMerge(value, width) => {
-                Statement::StoreMerge(self.value(value), width)
-            }
+            &Statement::StoreMerge(value, width) => Statement::StoreMerge(self.value(value), width),
             &Statement::StoreExtend(value, width) => {
                 Statement::StoreExtend(self.value(value), width)
             }

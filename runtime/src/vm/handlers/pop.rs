@@ -8,7 +8,10 @@ use crate::{
 
 pub fn operation() -> Program {
     builder::build(|b| {
-        let output = b.bind(b.memory(b.register(VMRegister::Rsp, VMWidth::Lower64), VMWidth::Lower64));
+        let output = b.bind(b.memory(
+            b.register(VMRegister::Rsp, VMWidth::Lower64),
+            VMWidth::Lower64,
+        ));
 
         b.outputs(vec![output], VMWidth::Lower64);
 

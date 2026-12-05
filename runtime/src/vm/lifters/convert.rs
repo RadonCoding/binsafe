@@ -15,10 +15,12 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
         Box::new(LoadRegister {
             width: source.signed(),
             source: VMRegister::Rax,
+            keys: Default::default(),
         }),
         Box::new(StoreRegister {
             width: destination,
             destination: VMRegister::Rax,
+            keys: Default::default(),
         }),
     ])
 }

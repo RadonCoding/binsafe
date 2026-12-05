@@ -20,134 +20,273 @@ pub enum Tail {
 
 pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     match instruction.mnemonic() {
-        Mnemonic::Add => binary(instruction, |width| Add { width }, Tail::Writeback),
-        Mnemonic::Sub => binary(instruction, |width| Sub { width }, Tail::Writeback),
-        Mnemonic::Adc => binary(instruction, |width| Adc { width }, Tail::Writeback),
-        Mnemonic::Sbb => binary(instruction, |width| Sbb { width }, Tail::Writeback),
-        Mnemonic::Shl => binary(instruction, |width| Shl { width }, Tail::Writeback),
-        Mnemonic::Shr => binary(instruction, |width| Shr { width }, Tail::Writeback),
-        Mnemonic::Sar => binary(instruction, |width| Sar { width }, Tail::Writeback),
-        Mnemonic::Rol => binary(instruction, |width| Rol { width }, Tail::Writeback),
-        Mnemonic::Ror => binary(instruction, |width| Ror { width }, Tail::Writeback),
-        Mnemonic::Cmp => binary(instruction, |width| Sub { width }, Tail::Discard),
-        Mnemonic::Test => binary(instruction, |width| And { width }, Tail::Discard),
-        Mnemonic::And => binary(instruction, |width| And { width }, Tail::Writeback),
-        Mnemonic::Or => binary(instruction, |width| Or { width }, Tail::Writeback),
-        Mnemonic::Xor => binary(instruction, |width| Xor { width }, Tail::Writeback),
+        Mnemonic::Add => binary(
+            instruction,
+            |width| Add {
+                keys: Default::default(),
+                width,
+            },
+            Tail::Writeback,
+        ),
+        Mnemonic::Sub => binary(
+            instruction,
+            |width| Sub {
+                keys: Default::default(),
+                width,
+            },
+            Tail::Writeback,
+        ),
+        Mnemonic::Adc => binary(
+            instruction,
+            |width| Adc {
+                keys: Default::default(),
+                width,
+            },
+            Tail::Writeback,
+        ),
+        Mnemonic::Sbb => binary(
+            instruction,
+            |width| Sbb {
+                keys: Default::default(),
+                width,
+            },
+            Tail::Writeback,
+        ),
+        Mnemonic::Shl => binary(
+            instruction,
+            |width| Shl {
+                keys: Default::default(),
+                width,
+            },
+            Tail::Writeback,
+        ),
+        Mnemonic::Shr => binary(
+            instruction,
+            |width| Shr {
+                keys: Default::default(),
+                width,
+            },
+            Tail::Writeback,
+        ),
+        Mnemonic::Sar => binary(
+            instruction,
+            |width| Sar {
+                keys: Default::default(),
+                width,
+            },
+            Tail::Writeback,
+        ),
+        Mnemonic::Rol => binary(
+            instruction,
+            |width| Rol {
+                keys: Default::default(),
+                width,
+            },
+            Tail::Writeback,
+        ),
+        Mnemonic::Ror => binary(
+            instruction,
+            |width| Ror {
+                keys: Default::default(),
+                width,
+            },
+            Tail::Writeback,
+        ),
+        Mnemonic::Cmp => binary(
+            instruction,
+            |width| Sub {
+                keys: Default::default(),
+                width,
+            },
+            Tail::Discard,
+        ),
+        Mnemonic::Test => binary(
+            instruction,
+            |width| And {
+                keys: Default::default(),
+                width,
+            },
+            Tail::Discard,
+        ),
+        Mnemonic::And => binary(
+            instruction,
+            |width| And {
+                keys: Default::default(),
+                width,
+            },
+            Tail::Writeback,
+        ),
+        Mnemonic::Or => binary(
+            instruction,
+            |width| Or {
+                keys: Default::default(),
+                width,
+            },
+            Tail::Writeback,
+        ),
+        Mnemonic::Xor => binary(
+            instruction,
+            |width| Xor {
+                keys: Default::default(),
+                width,
+            },
+            Tail::Writeback,
+        ),
 
-        Mnemonic::Inc => unary(instruction, 1, false, false, |width| Add { width }),
-        Mnemonic::Dec => unary(instruction, 1, false, false, |width| Sub { width }),
-        Mnemonic::Neg => unary(instruction, 0, true, false, |width| Sub { width }),
-        Mnemonic::Not => unary(instruction, u64::MAX, false, true, |width| Xor { width }),
+        Mnemonic::Inc => unary(instruction, 1, false, false, |width| Add {
+            width,
+            keys: Default::default(),
+        }),
+        Mnemonic::Dec => unary(instruction, 1, false, false, |width| Sub {
+            width,
+            keys: Default::default(),
+        }),
+        Mnemonic::Neg => unary(instruction, 0, true, false, |width| Sub {
+            width,
+            keys: Default::default(),
+        }),
+        Mnemonic::Not => unary(instruction, u64::MAX, false, true, |width| Xor {
+            width,
+            keys: Default::default(),
+        }),
 
         Mnemonic::Pand | Mnemonic::Andps | Mnemonic::Andpd | Mnemonic::Vandps => {
-            vector(instruction, |width| VectorAnd { width })
+            vector(instruction, |width| VectorAnd {
+                keys: Default::default(),
+                width,
+            })
         }
-        Mnemonic::Por | Mnemonic::Orps | Mnemonic::Orpd => {
-            vector(instruction, |width| VectorOr { width })
-        }
+        Mnemonic::Por | Mnemonic::Orps | Mnemonic::Orpd => vector(instruction, |width| VectorOr {
+            keys: Default::default(),
+            width,
+        }),
         Mnemonic::Pxor | Mnemonic::Xorps | Mnemonic::Xorpd | Mnemonic::Vpxor | Mnemonic::Vxorps => {
-            vector(instruction, |width| VectorXor { width })
+            vector(instruction, |width| VectorXor {
+                keys: Default::default(),
+                width,
+            })
         }
         Mnemonic::Pandn | Mnemonic::Andnps | Mnemonic::Andnpd => {
-            vector(instruction, |width| VectorAndNot { width })
+            vector(instruction, |width| VectorAndNot {
+                keys: Default::default(),
+                width,
+            })
         }
 
         Mnemonic::Paddb => vector(instruction, |width| VectorAdd {
             width,
             stride: VMWidth::Lower8,
             precision: VMPrecision::Integer,
+            keys: Default::default(),
         }),
         Mnemonic::Paddw => vector(instruction, |width| VectorAdd {
             width,
             stride: VMWidth::Lower16,
             precision: VMPrecision::Integer,
+            keys: Default::default(),
         }),
         Mnemonic::Paddd => vector(instruction, |width| VectorAdd {
             width,
             stride: VMWidth::Lower32,
             precision: VMPrecision::Integer,
+            keys: Default::default(),
         }),
         Mnemonic::Addps | Mnemonic::Vaddps => vector(instruction, |width| VectorAdd {
             width,
             stride: VMWidth::Lower32,
             precision: VMPrecision::Float,
+            keys: Default::default(),
         }),
         Mnemonic::Paddq => vector(instruction, |width| VectorAdd {
             width,
             stride: VMWidth::Lower64,
             precision: VMPrecision::Integer,
+            keys: Default::default(),
         }),
         Mnemonic::Addpd | Mnemonic::Vaddpd => vector(instruction, |width| VectorAdd {
             width,
             stride: VMWidth::Lower64,
             precision: VMPrecision::Float,
+            keys: Default::default(),
         }),
 
         Mnemonic::Psubb => vector(instruction, |width| VectorSub {
             width,
             stride: VMWidth::Lower8,
             precision: VMPrecision::Integer,
+            keys: Default::default(),
         }),
         Mnemonic::Psubw => vector(instruction, |width| VectorSub {
             width,
             stride: VMWidth::Lower16,
             precision: VMPrecision::Integer,
+            keys: Default::default(),
         }),
         Mnemonic::Psubd => vector(instruction, |width| VectorSub {
             width,
             stride: VMWidth::Lower32,
             precision: VMPrecision::Integer,
+            keys: Default::default(),
         }),
         Mnemonic::Subps | Mnemonic::Vsubps => vector(instruction, |width| VectorSub {
             width,
             stride: VMWidth::Lower32,
             precision: VMPrecision::Float,
+            keys: Default::default(),
         }),
         Mnemonic::Psubq => vector(instruction, |width| VectorSub {
             width,
             stride: VMWidth::Lower64,
             precision: VMPrecision::Integer,
+            keys: Default::default(),
         }),
         Mnemonic::Subpd | Mnemonic::Vsubpd => vector(instruction, |width| VectorSub {
             width,
             stride: VMWidth::Lower64,
             precision: VMPrecision::Float,
+            keys: Default::default(),
         }),
 
         Mnemonic::Pmulld | Mnemonic::Vpmulld => vector(instruction, |width| VectorMul {
             width,
             stride: VMWidth::Lower32,
             precision: VMPrecision::Integer,
+            keys: Default::default(),
         }),
         Mnemonic::Pmullw | Mnemonic::Vpmullw => vector(instruction, |width| VectorMul {
             width,
             stride: VMWidth::Lower16,
             precision: VMPrecision::Integer,
+            keys: Default::default(),
         }),
         Mnemonic::Pmulhw | Mnemonic::Vpmulhw => vector(instruction, |width| VectorMul {
             width,
             stride: VMWidth::Higher16,
             precision: VMPrecision::Integer,
+            keys: Default::default(),
         }),
         Mnemonic::Mulps | Mnemonic::Vmulps => vector(instruction, |width| VectorMul {
             width,
             stride: VMWidth::Lower32,
             precision: VMPrecision::Float,
+            keys: Default::default(),
         }),
         Mnemonic::Mulpd | Mnemonic::Vmulpd => vector(instruction, |width| VectorMul {
             width,
             stride: VMWidth::Lower64,
             precision: VMPrecision::Float,
+            keys: Default::default(),
         }),
 
         Mnemonic::Divps | Mnemonic::Vdivps => vector(instruction, |width| VectorDiv {
             width,
             stride: VMWidth::Lower32,
+            keys: Default::default(),
         }),
         Mnemonic::Divpd | Mnemonic::Vdivpd => vector(instruction, |width| VectorDiv {
             width,
             stride: VMWidth::Lower64,
+            keys: Default::default(),
         }),
 
         mnemonic => panic!("unsupported mnemonic: {mnemonic:?}"),
@@ -174,13 +313,18 @@ pub fn binary<O: Encode + 'static>(
                 operations.push(Box::new(StoreRegister {
                     width,
                     destination: VMRegister::from(instruction.op0_register()),
+                    keys: Default::default(),
                 }));
             }
             OpKind::Memory => {
                 operations.push(Box::new(LoadAddress {
                     source: VMMemory::from(instruction),
+                    keys: Default::default(),
                 }));
-                operations.push(Box::new(StoreMemory { width }));
+                operations.push(Box::new(StoreMemory {
+                    keys: Default::default(),
+                    width,
+                }));
             }
             _ => unreachable!(),
         },
@@ -206,6 +350,7 @@ fn unary<O: Encode + 'static>(
         operations.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: VMRegister::Flags,
+            keys: Default::default(),
         }));
     }
 
@@ -213,6 +358,7 @@ fn unary<O: Encode + 'static>(
         operations.push(Box::new(LoadImmediate {
             width,
             source: immediate.to_le_bytes()[..width.size()].to_vec(),
+            keys: Default::default(),
         }));
         source(&mut operations, instruction, 0, width);
     } else {
@@ -220,6 +366,7 @@ fn unary<O: Encode + 'static>(
         operations.push(Box::new(LoadImmediate {
             width,
             source: immediate.to_le_bytes()[..width.size()].to_vec(),
+            keys: Default::default(),
         }));
     }
 
@@ -231,13 +378,18 @@ fn unary<O: Encode + 'static>(
             operations.push(Box::new(StoreRegister {
                 width,
                 destination: destination_register,
+                keys: Default::default(),
             }));
         }
         OpKind::Memory => {
             operations.push(Box::new(LoadAddress {
                 source: VMMemory::from(instruction),
+                keys: Default::default(),
             }));
-            operations.push(Box::new(StoreMemory { width }));
+            operations.push(Box::new(StoreMemory {
+                keys: Default::default(),
+                width,
+            }));
         }
         _ => unreachable!(),
     }
@@ -246,6 +398,7 @@ fn unary<O: Encode + 'static>(
         operations.push(Box::new(StoreRegister {
             width: VMWidth::Lower64,
             destination: VMRegister::Flags,
+            keys: Default::default(),
         }));
     }
 
@@ -278,13 +431,18 @@ fn vector<O: Encode + 'static>(
                 operations.push(Box::new(LoadVector {
                     width,
                     source: VMVector::from(instruction.op_register(index)),
+                    keys: Default::default(),
                 }));
             }
             OpKind::Memory => {
                 operations.push(Box::new(LoadAddress {
                     source: VMMemory::from(instruction),
+                    keys: Default::default(),
                 }));
-                operations.push(Box::new(LoadMemory { width }));
+                operations.push(Box::new(LoadMemory {
+                    keys: Default::default(),
+                    width,
+                }));
             }
             _ => unreachable!(),
         }
@@ -292,7 +450,11 @@ fn vector<O: Encode + 'static>(
 
     operations.push(Box::new(make(width)));
 
-    operations.push(Box::new(StoreMerge { width, destination }));
+    operations.push(Box::new(StoreMerge {
+        width,
+        destination,
+        keys: Default::default(),
+    }));
 
     Some(operations)
 }

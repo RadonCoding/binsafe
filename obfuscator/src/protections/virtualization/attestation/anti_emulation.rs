@@ -41,7 +41,13 @@ pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>>
     b.extend(discard());
     b.extend(flag(engine, Flag::Carry));
     b.extend(and(Some(VMRegister::R8), None));
-    b.extend(accumulate_immediate(engine, VMRegister::Vp0, None, 0, expected));
+    b.extend(accumulate_immediate(
+        engine,
+        VMRegister::Vp0,
+        None,
+        0,
+        expected,
+    ));
 
     // Measure the execution time of a CPUID instruction:
     b.extend(timestamp());
@@ -61,13 +67,25 @@ pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>>
     b.extend(sub(None, None));
     b.extend(discard());
     b.extend(flag(engine, Flag::Carry));
-    b.extend(accumulate_immediate(engine, VMRegister::Vp0, None, 0, expected));
+    b.extend(accumulate_immediate(
+        engine,
+        VMRegister::Vp0,
+        None,
+        0,
+        expected,
+    ));
 
     // Corrupt the fingerprint when RCPSS carries more than a hardware 12-bit mantissa:
     b.extend(reciprocal(RECIPROCAL_PROBE_INPUT));
     b.extend(immediate(RECIPROCAL_MANTISSA_MASK));
     b.extend(and(None, None));
-    b.extend(accumulate_immediate(engine, VMRegister::Vp0, None, 0, expected));
+    b.extend(accumulate_immediate(
+        engine,
+        VMRegister::Vp0,
+        None,
+        0,
+        expected,
+    ));
 
     b
 }

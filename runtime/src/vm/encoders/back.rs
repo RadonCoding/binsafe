@@ -1,10 +1,12 @@
 use crate::runtime::Runtime;
 use crate::vm::bytecode::{VMCode, VMRegister};
-use crate::vm::encoders::{Effect, Encode};
+use crate::vm::encoders::{Effect, Encode, Keys};
 use std::any::Any;
 
 #[derive(Debug)]
-pub struct Back;
+pub struct Back {
+    pub keys: Keys,
+}
 
 impl Encode for Back {
     fn as_any(&self) -> &dyn Any {
@@ -20,7 +22,17 @@ impl Encode for Back {
     }
 
     fn encode(&self, _rt: &mut Runtime) -> Vec<u8> {
-        vec![]
+        self.keys
+            .bytes((self.consumes() + self.produces()) as usize)
+    }
+
+    fn keys(&mut self) -> Option<&mut Keys> {
+        Some(&mut self.keys)
+    }
+
+    fn seal(&mut self, _rt: &mut Runtime, transform: &mut dyn FnMut(&mut [u8], usize)) {
+        let count = (self.consumes() + self.produces()) as usize;
+        self.keys.seal(count, transform);
     }
 
     fn reads(&self) -> Vec<Effect> {

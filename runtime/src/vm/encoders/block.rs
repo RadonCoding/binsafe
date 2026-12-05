@@ -43,9 +43,17 @@ impl Block {
             Box::new(LoadImmediate {
                 width: VMWidth::SLower8,
                 source: vec![0],
+                keys: Default::default(),
             }),
         );
-        body.insert(2, Box::new(Branch { logic, conditions }));
+        body.insert(
+            2,
+            Box::new(Branch {
+                logic,
+                conditions,
+                keys: Default::default(),
+            }),
+        );
 
         let jumps = vec![Jump {
             source,

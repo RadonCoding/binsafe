@@ -289,7 +289,12 @@ fn data(engine: &Engine) -> String {
             continue;
         }
 
-        write!(output, "\n### {rva:08X}\n\n```\n{}\n```\n", hex(&value.to_le_bytes())).unwrap();
+        write!(
+            output,
+            "\n### {rva:08X}\n\n```\n{}\n```\n",
+            hex(&value.to_le_bytes())
+        )
+        .unwrap();
     }
 
     output

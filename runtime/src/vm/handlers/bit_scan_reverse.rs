@@ -11,7 +11,10 @@ pub fn operation() -> Program {
         b.widths(
             &[VMWidth::Lower64, VMWidth::Lower32, VMWidth::Lower16],
             |width| {
-                b.outputs(vec![b.bsr(b.input(0, width), b.input(1, width), width)], width);
+                b.outputs(
+                    vec![b.bsr(b.input(0, width), b.input(1, width), width)],
+                    width,
+                );
 
                 b.flags_always(vec![(
                     Flag::Zero,

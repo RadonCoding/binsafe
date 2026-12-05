@@ -31,6 +31,7 @@ pub struct Allocator {
     inputs: usize,
     locals: usize,
     nodes: usize,
+    keys: usize,
     width: VMWidth,
     flags: bool,
 }
@@ -39,7 +40,14 @@ impl Allocator {
     const REGISTERS: [AsmRegister64; 5] = [rax, rcx, rdx, r8, r9];
     const VECTORS: [AsmRegisterYmm; 4] = [ymm2, ymm3, ymm4, ymm5];
 
-    pub fn new(inputs: usize, locals: usize, nodes: usize, width: VMWidth, flags: bool) -> Self {
+    pub fn new(
+        inputs: usize,
+        locals: usize,
+        nodes: usize,
+        keys: usize,
+        width: VMWidth,
+        flags: bool,
+    ) -> Self {
         Self {
             tracked: Vec::new(),
             vectors: Vec::new(),
@@ -49,6 +57,7 @@ impl Allocator {
             inputs,
             locals,
             nodes,
+            keys,
             width,
             flags,
         }
@@ -156,7 +165,10 @@ impl Allocator {
             Slot::Flags => self.inputs,
             Slot::Local(index) => self.inputs + flags + index,
             Slot::Node(index) => self.inputs + flags + self.locals + index,
-            Slot::Temporary(index) => self.inputs + flags + self.locals + self.nodes + index,
+            Slot::Key(index) => self.inputs + flags + self.locals + self.nodes + index,
+            Slot::Temporary(index) => {
+                self.inputs + flags + self.locals + self.nodes + self.keys + index
+            }
         };
         (slot as i32 + 1) * self.cell()
     }

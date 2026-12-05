@@ -8,7 +8,8 @@ use crate::{
 
 pub fn operation() -> Program {
     builder::build(|b| {
-        let (eax, ebx, ecx, edx) = b.cpuid(b.input(0, VMWidth::Lower64), b.input(1, VMWidth::Lower64));
+        let (eax, ebx, ecx, edx) =
+            b.cpuid(b.input(0, VMWidth::Lower64), b.input(1, VMWidth::Lower64));
 
         b.outputs(vec![eax, ebx, ecx, edx], VMWidth::Lower64);
     })

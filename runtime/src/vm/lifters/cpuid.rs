@@ -9,27 +9,33 @@ pub fn encode(_instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
         Box::new(LoadRegister {
             width: VMWidth::Lower32,
             source: VMRegister::Rax,
+            keys: Default::default(),
         }),
         Box::new(LoadRegister {
             width: VMWidth::Lower32,
             source: VMRegister::Rcx,
+            keys: Default::default(),
         }),
         Box::new(Cpuid::new()),
         Box::new(StoreRegister {
             width: VMWidth::Lower32,
             destination: VMRegister::Rdx,
+            keys: Default::default(),
         }),
         Box::new(StoreRegister {
             width: VMWidth::Lower32,
             destination: VMRegister::Rcx,
+            keys: Default::default(),
         }),
         Box::new(StoreRegister {
             width: VMWidth::Lower32,
             destination: VMRegister::Rbx,
+            keys: Default::default(),
         }),
         Box::new(StoreRegister {
             width: VMWidth::Lower32,
             destination: VMRegister::Rax,
+            keys: Default::default(),
         }),
     ])
 }

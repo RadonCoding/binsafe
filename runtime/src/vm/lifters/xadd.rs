@@ -18,16 +18,20 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
             operations.push(Box::new(LoadRegister {
                 width: destination_width,
                 source: source_register,
+                keys: Default::default(),
             }));
             operations.push(Box::new(LoadAddress {
                 source: VMMemory::from(instruction),
+                keys: Default::default(),
             }));
             operations.push(Box::new(ExchangeAdd {
                 width: destination_width,
+                keys: Default::default(),
             }));
             operations.push(Box::new(StoreRegister {
                 width: destination_width,
                 destination: source_register,
+                keys: Default::default(),
             }));
         }
         OpKind::Register => {
@@ -36,25 +40,31 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
             operations.push(Box::new(LoadRegister {
                 width: destination_width,
                 source: destination_register,
+                keys: Default::default(),
             }));
             operations.push(Box::new(LoadRegister {
                 width: destination_width,
                 source: destination_register,
+                keys: Default::default(),
             }));
             operations.push(Box::new(LoadRegister {
                 width: destination_width,
                 source: source_register,
+                keys: Default::default(),
             }));
             operations.push(Box::new(Add {
                 width: destination_width,
+                keys: Default::default(),
             }));
             operations.push(Box::new(StoreRegister {
                 width: destination_width,
                 destination: destination_register,
+                keys: Default::default(),
             }));
             operations.push(Box::new(StoreRegister {
                 width: destination_width,
                 destination: source_register,
+                keys: Default::default(),
             }));
         }
         _ => unreachable!(),

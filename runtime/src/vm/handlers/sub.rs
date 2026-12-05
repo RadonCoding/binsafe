@@ -27,13 +27,20 @@ pub fn operation() -> Program {
                 let sign = b.bit_set(output, b.sign_bit(width), width);
                 let borrowed = b.less_than(lhs, rhs, width);
                 let overflow = b.bit_set(
-                    b.bit_and(b.bit_xor(lhs, rhs, width), b.bit_xor(lhs, output, width), width),
+                    b.bit_and(
+                        b.bit_xor(lhs, rhs, width),
+                        b.bit_xor(lhs, output, width),
+                        width,
+                    ),
                     b.sign_bit(width),
                     width,
                 );
                 let parity = b.parity(output, width);
-                let auxiliary =
-                    b.bit_set(b.bit_xor(b.bit_xor(lhs, rhs, width), output, width), b.constant(4, width), width);
+                let auxiliary = b.bit_set(
+                    b.bit_xor(b.bit_xor(lhs, rhs, width), output, width),
+                    b.constant(4, width),
+                    width,
+                );
 
                 b.flags_always(vec![
                     (Flag::Zero, zero),

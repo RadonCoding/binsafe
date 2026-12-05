@@ -115,6 +115,7 @@ fn restore(
     sequence.push(Box::new(LoadImmediate {
         width: VMWidth::Lower64,
         source,
+        keys: Default::default(),
     }));
 
     let mut source = inverse(destination_multiplier).to_le_bytes().to_vec();
@@ -122,16 +123,19 @@ fn restore(
     sequence.push(Box::new(LoadImmediate {
         width: VMWidth::Lower64,
         source,
+        keys: Default::default(),
     }));
 
     sequence.push(Box::new(StoreRegister {
         width: VMWidth::Lower64,
         destination: VMRegister::VImmMul,
+        keys: Default::default(),
     }));
 
     sequence.push(Box::new(StoreRegister {
         width: VMWidth::Lower64,
         destination: VMRegister::VImmAdd,
+        keys: Default::default(),
     }));
 
     sequence
@@ -254,6 +258,15 @@ pub fn encrypt(source: &mut [u8], addend: u64, multiplier: u64) {
     source.copy_from_slice(&ciphertext.to_le_bytes()[..source.len()]);
 }
 
+/// Seals an inserted [`Encode`]'s keys to identity against the keystream it will see.
+fn blind(operation: &mut dyn Encode, addend: u64, multiplier: u64) {
+    let count = (operation.consumes() + operation.produces()) as usize;
+
+    if let Some(keys) = operation.keys() {
+        keys.seal(count, &mut |source, _| encrypt(source, addend, multiplier));
+    }
+}
+
 /// Creates a random transformation sequence for [`VMReg::VImmAdd`] and [`VMReg::VImmMul`] while preserving flags.
 fn transform(
     addend: &mut u64,
@@ -267,7 +280,9 @@ fn transform(
         sequence.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: VMRegister::Flags,
+            keys: Default::default(),
         }));
+        blind(sequence.last_mut().unwrap().as_mut(), *addend, *multiplier);
     }
 
     match rng.gen_range(0..2) {
@@ -291,6 +306,7 @@ fn transform(
                         constant.to_le_bytes()[..width.size()].to_vec(),
                         Box::new(Xor {
                             width: VMWidth::Lower64,
+                            keys: Default::default(),
                         }),
                         Box::new(move |addend| *addend ^= constant),
                     )
@@ -303,6 +319,7 @@ fn transform(
                         vec![count as u8],
                         Box::new(Rol {
                             width: VMWidth::Lower64,
+                            keys: Default::default(),
                         }),
                         Box::new(move |addend| *addend = addend.rotate_left(count)),
                     )
@@ -315,6 +332,7 @@ fn transform(
                         vec![count as u8],
                         Box::new(Ror {
                             width: VMWidth::Lower64,
+                            keys: Default::default(),
                         }),
                         Box::new(move |addend| *addend = addend.rotate_right(count)),
                     )
@@ -326,15 +344,21 @@ fn transform(
             sequence.push(Box::new(LoadRegister {
                 width: VMWidth::Lower64,
                 source: VMRegister::VImmAdd,
+                keys: Default::default(),
             }));
 
-            sequence.push(Box::new(LoadImmediate { width, source }));
+            sequence.push(Box::new(LoadImmediate {
+                width,
+                source,
+                keys: Default::default(),
+            }));
 
             sequence.push(operation);
 
             sequence.push(Box::new(StoreRegister {
                 width: VMWidth::Lower64,
                 destination: VMRegister::VImmAdd,
+                keys: Default::default(),
             }));
 
             apply(addend);
@@ -366,16 +390,23 @@ fn transform(
             sequence.push(Box::new(LoadRegister {
                 width: VMWidth::Lower64,
                 source: VMRegister::VImmMul,
+                keys: Default::default(),
             }));
 
-            sequence.push(Box::new(LoadImmediate { width, source }));
+            sequence.push(Box::new(LoadImmediate {
+                width,
+                source,
+                keys: Default::default(),
+            }));
             sequence.push(Box::new(Mul {
                 width: VMWidth::Lower64,
+                keys: Default::default(),
             }));
 
             sequence.push(Box::new(StoreRegister {
                 width: VMWidth::Lower64,
                 destination: VMRegister::VImmMul,
+                keys: Default::default(),
             }));
 
             sequence.push(Box::new(Discard::new()));
@@ -388,7 +419,9 @@ fn transform(
         sequence.push(Box::new(StoreRegister {
             width: VMWidth::Lower64,
             destination: VMRegister::Flags,
+            keys: Default::default(),
         }));
+        blind(sequence.last_mut().unwrap().as_mut(), *addend, *multiplier);
     }
 
     sequence

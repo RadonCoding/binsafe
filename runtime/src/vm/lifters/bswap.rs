@@ -14,13 +14,16 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
         Box::new(LoadRegister {
             width: destination_width,
             source: destination_register,
+            keys: Default::default(),
         }),
         Box::new(ByteSwap {
             width: destination_width,
+            keys: Default::default(),
         }),
         Box::new(StoreRegister {
             width: destination_width,
             destination: destination_register,
+            keys: Default::default(),
         }),
     ])
 }

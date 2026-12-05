@@ -10,6 +10,7 @@ use crate::vm::{
     encoders::{Effect, Encode},
 };
 
+pub mod entangle;
 pub mod fuse;
 pub mod immediate;
 pub mod mutation;

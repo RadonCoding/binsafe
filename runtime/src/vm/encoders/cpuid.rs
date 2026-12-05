@@ -1,16 +1,18 @@
 use crate::runtime::Runtime;
 use crate::vm::bytecode::VMCode;
-use crate::vm::encoders::Encode;
+use crate::vm::encoders::{Encode, Keys};
 use std::any::Any;
 use std::fmt::{Debug, Formatter, Result};
 
 pub struct Cpuid {
-    _marker: u8,
+    keys: Keys,
 }
 
 impl Cpuid {
     pub fn new() -> Self {
-        Self { _marker: 0 }
+        Self {
+            keys: Default::default(),
+        }
     }
 }
 
@@ -35,7 +37,16 @@ impl Encode for Cpuid {
     }
 
     fn encode(&self, _rt: &mut Runtime) -> Vec<u8> {
-        vec![]
+        self.keys
+            .bytes((self.consumes() + self.produces()) as usize)
+    }
+    fn keys(&mut self) -> Option<&mut Keys> {
+        Some(&mut self.keys)
+    }
+
+    fn seal(&mut self, _rt: &mut Runtime, transform: &mut dyn FnMut(&mut [u8], usize)) {
+        let count = (self.consumes() + self.produces()) as usize;
+        self.keys.seal(count, transform);
     }
 
     fn consumes(&self) -> i32 {

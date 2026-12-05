@@ -5,12 +5,13 @@ use std::slice;
 
 use crate::mapper::Mapper;
 use crate::vm::bytecode::{Flag, VMCode, VMCondition, VMLogic, VMRegister};
-use crate::vm::encoders::{Effect, Encode};
+use crate::vm::encoders::{Effect, Encode, Keys};
 
 #[derive(Debug)]
 pub struct Branch {
     pub logic: VMLogic,
     pub conditions: Vec<VMCondition>,
+    pub keys: Keys,
 }
 
 impl Branch {
@@ -34,6 +35,7 @@ impl Branch {
         Self {
             logic,
             conditions: vec![VMCondition::eq(mapper, Flag::Zero, Flag::Zero)],
+            keys: Default::default(),
         }
     }
 
@@ -41,6 +43,7 @@ impl Branch {
         Self {
             logic,
             conditions: vec![VMCondition::neq(mapper, Flag::Zero, Flag::Zero)],
+            keys: Default::default(),
         }
     }
 }
@@ -59,12 +62,20 @@ impl Encode for Branch {
     }
 
     fn encode(&self, rt: &mut Runtime) -> Vec<u8> {
-        let mut bytes = vec![rt.mapper.index(self.logic), self.conditions.len() as u8];
+        let mut bytes = self
+            .keys
+            .bytes((self.consumes() + self.produces()) as usize);
+        bytes.push(rt.mapper.index(self.logic));
+        bytes.push(self.conditions.len() as u8);
 
         for condition in &self.conditions {
             bytes.extend_from_slice(&condition.encode(rt));
         }
         bytes
+    }
+
+    fn keys(&mut self) -> Option<&mut Keys> {
+        Some(&mut self.keys)
     }
 
     fn reads(&self) -> Vec<super::Effect> {
@@ -99,5 +110,7 @@ impl Encode for Branch {
             transform(slice::from_mut(&mut condition.lhs), 0);
             transform(slice::from_mut(&mut condition.rhs), 0);
         }
+        let count = (self.consumes() + self.produces()) as usize;
+        self.keys.seal(count, transform);
     }
 }

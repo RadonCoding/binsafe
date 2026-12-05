@@ -181,6 +181,7 @@ fn split(
             let load = Box::new(LoadRegister {
                 width: VMWidth::Lower64,
                 source: registers[k - 1],
+                keys: Default::default(),
             }) as Box<dyn Encode>;
 
             parked.insert(identity(&load));
@@ -195,6 +196,7 @@ fn split(
         let store = Box::new(StoreRegister {
             width: VMWidth::Lower64,
             destination: registers[k],
+            keys: Default::default(),
         }) as Box<dyn Encode>;
 
         parked.insert(identity(&store));
@@ -211,6 +213,7 @@ fn split(
     let load = Box::new(LoadRegister {
         width: VMWidth::Lower64,
         source: *registers.last().unwrap(),
+        keys: Default::default(),
     }) as Box<dyn Encode>;
 
     parked.insert(identity(&load));

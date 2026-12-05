@@ -22,8 +22,11 @@ pub fn operation() -> Program {
                 let output = b.bind(b.bit_sar(value, amount, width));
 
                 b.outputs(vec![output], width);
-                let count =
-                    b.bit_and(amount, b.bit_or(b.sign_bit(width), b.constant(0x1f, width), width), width);
+                let count = b.bit_and(
+                    amount,
+                    b.bit_or(b.sign_bit(width), b.constant(0x1f, width), width),
+                    width,
+                );
 
                 let carry = b.bit_set(
                     value,
@@ -31,7 +34,11 @@ pub fn operation() -> Program {
                         b.sign_bit(width),
                         b.bit_and(
                             b.sub(b.bit_size(width), count, width),
-                            b.bit_shr(b.bit_not(b.constant(0, width), width), b.sub(count, b.constant(1, width), width), width),
+                            b.bit_shr(
+                                b.bit_not(b.constant(0, width), width),
+                                b.sub(count, b.constant(1, width), width),
+                                width,
+                            ),
                             width,
                         ),
                         width,

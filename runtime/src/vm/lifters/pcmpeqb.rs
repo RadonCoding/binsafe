@@ -17,14 +17,17 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
             operations.push(Box::new(LoadVector {
                 width: VMWidth::Lower128,
                 source: source_register,
+                keys: Default::default(),
             }));
         }
         OpKind::Memory => {
             operations.push(Box::new(LoadAddress {
                 source: VMMemory::from(instruction),
+                keys: Default::default(),
             }));
             operations.push(Box::new(LoadMemory {
                 width: VMWidth::Lower128,
+                keys: Default::default(),
             }));
         }
         _ => unreachable!(),
@@ -33,15 +36,18 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     operations.push(Box::new(LoadVector {
         width: VMWidth::Lower128,
         source: destination_vector,
+        keys: Default::default(),
     }));
 
     operations.push(Box::new(PackedByteEqual {
         width: VMWidth::Lower128,
+        keys: Default::default(),
     }));
 
     operations.push(Box::new(StoreMerge {
         width: VMWidth::Lower128,
         destination: destination_vector,
+        keys: Default::default(),
     }));
 
     Some(operations)

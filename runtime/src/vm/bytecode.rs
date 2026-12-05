@@ -8,6 +8,7 @@ use crate::vm::lifters::{
     xchg,
 };
 use crate::vm::snapshot::Snapshots;
+use crate::vm::transform::entangle::Entangle;
 use crate::vm::transform::fuse::Fuse;
 use crate::vm::transform::immediate::Immediate;
 use crate::vm::transform::mutation::Mutation;
@@ -488,6 +489,7 @@ pub enum Phase {
     Mutation,
     Permute,
     Scramble,
+    Entangle,
     Immediate,
     Peephole,
     Fuse,
@@ -500,6 +502,7 @@ impl Phase {
             Self::Mutation => "mutation",
             Self::Permute => "permute",
             Self::Scramble => "scramble",
+            Self::Entangle => "entangle",
             Self::Immediate => "immediate",
             Self::Peephole => "peephole",
             Self::Fuse => "fuse",
@@ -688,6 +691,7 @@ fn transforms(offset: u64, attestation: bool) -> Vec<Box<dyn Transform>> {
         Box::new(Permute),
         Box::new(Scramble),
         Box::new(Mutation),
+        Box::new(Entangle),
         Box::new(Fuse),
         Box::new(Immediate {
             offset,

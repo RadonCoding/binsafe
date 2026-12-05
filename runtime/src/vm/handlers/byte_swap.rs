@@ -15,7 +15,11 @@ pub fn operation() -> Program {
             b.set(
                 output,
                 b.bit_and(
-                    b.bit_shr(value, b.sub(b.bit_size(width), b.constant(8, width), width), width),
+                    b.bit_shr(
+                        value,
+                        b.sub(b.bit_size(width), b.constant(8, width), width),
+                        width,
+                    ),
                     b.constant(0xFF, width),
                     width,
                 ),

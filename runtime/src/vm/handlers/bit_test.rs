@@ -15,7 +15,11 @@ pub fn operation() -> Program {
 
                 b.flags_always(vec![(
                     Flag::Carry,
-                    b.bit_set(base, b.bit_and(b.input(1, width), b.sign_bit(width), width), width),
+                    b.bit_set(
+                        base,
+                        b.bit_and(b.input(1, width), b.sign_bit(width), width),
+                        width,
+                    ),
                 )]);
 
                 b.outputs(vec![base], width);

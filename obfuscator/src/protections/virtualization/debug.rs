@@ -100,6 +100,7 @@ fn write_byte(base: VMRegister, displacement: i32, byte: u8) -> Vec<Box<dyn Enco
         Box::new(LoadImmediate {
             width: VMWidth::Lower8,
             source: vec![byte],
+            keys: Default::default(),
         }),
         Box::new(LoadAddress {
             source: VMMemory {
@@ -109,9 +110,11 @@ fn write_byte(base: VMRegister, displacement: i32, byte: u8) -> Vec<Box<dyn Enco
                 displacement,
                 segment: VMSegment::None,
             },
+            keys: Default::default(),
         }),
         Box::new(StoreMemory {
             width: VMWidth::Lower8,
+            keys: Default::default(),
         }),
     ]
 }

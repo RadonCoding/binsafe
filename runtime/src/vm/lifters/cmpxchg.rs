@@ -22,20 +22,25 @@ pub fn encode(
             operations.push(Box::new(LoadRegister {
                 width: destination_width,
                 source: VMRegister::Rax,
+                keys: Default::default(),
             }));
             operations.push(Box::new(LoadRegister {
                 width: destination_width,
                 source: source_register,
+                keys: Default::default(),
             }));
             operations.push(Box::new(LoadAddress {
                 source: VMMemory::from(instruction),
+                keys: Default::default(),
             }));
             operations.push(Box::new(CompareExchange {
                 width: destination_width,
+                keys: Default::default(),
             }));
             operations.push(Box::new(StoreRegister {
                 width: destination_width,
                 destination: VMRegister::Rax,
+                keys: Default::default(),
             }));
         }
         OpKind::Register => {
@@ -44,33 +49,40 @@ pub fn encode(
             operations.push(Box::new(LoadRegister {
                 width: destination_width,
                 source: VMRegister::Rax,
+                keys: Default::default(),
             }));
             operations.push(Box::new(LoadRegister {
                 width: destination_width,
                 source: destination_register,
+                keys: Default::default(),
             }));
             operations.push(Box::new(Sub {
                 width: destination_width,
+                keys: Default::default(),
             }));
             operations.push(Box::new(Discard::new()));
 
             operations.push(Box::new(LoadRegister {
                 width: destination_width,
                 source: destination_register,
+                keys: Default::default(),
             }));
             operations.push(Box::new(StoreRegister {
                 width: destination_width,
                 destination: VMRegister::Rax,
+                keys: Default::default(),
             }));
 
             let body = vec![
                 Box::new(LoadRegister {
                     width: destination_width,
                     source: source_register,
+                    keys: Default::default(),
                 }) as Box<dyn Encode>,
                 Box::new(StoreRegister {
                     width: destination_width,
                     destination: destination_register,
+                    keys: Default::default(),
                 }),
             ];
             operations.push(Box::new(Block::skip(

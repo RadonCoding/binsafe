@@ -26,14 +26,17 @@ fn push(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
             operations.push(Box::new(LoadRegister {
                 width: VMWidth::Lower64,
                 source: source_register,
+                keys: Default::default(),
             }));
         }
         OpKind::Memory => {
             operations.push(Box::new(LoadAddress {
                 source: VMMemory::from(instruction),
+                keys: Default::default(),
             }));
             operations.push(Box::new(LoadMemory {
                 width: VMWidth::Lower64,
+                keys: Default::default(),
             }));
         }
         OpKind::Immediate8 | OpKind::Immediate16 | OpKind::Immediate32 | OpKind::Immediate8to64 => {
@@ -43,6 +46,7 @@ fn push(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
             operations.push(Box::new(LoadImmediate {
                 width: immediate_width,
                 source: immediate_source.to_le_bytes()[..immediate_width.size()].to_vec(),
+                keys: Default::default(),
             }));
         }
         _ => unreachable!(),
@@ -65,14 +69,17 @@ fn pop(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
             operations.push(Box::new(StoreRegister {
                 width: VMWidth::Lower64,
                 destination: destination_register,
+                keys: Default::default(),
             }));
         }
         OpKind::Memory => {
             operations.push(Box::new(LoadAddress {
                 source: VMMemory::from(instruction),
+                keys: Default::default(),
             }));
             operations.push(Box::new(StoreMemory {
                 width: VMWidth::Lower64,
+                keys: Default::default(),
             }));
         }
         _ => unreachable!(),

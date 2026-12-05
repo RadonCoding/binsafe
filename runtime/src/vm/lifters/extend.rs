@@ -29,15 +29,18 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
             operations.push(Box::new(LoadRegister {
                 width: source_width,
                 source: source_register,
+                keys: Default::default(),
             }));
         }
 
         OpKind::Memory => {
             operations.push(Box::new(LoadAddress {
                 source: VMMemory::from(instruction),
+                keys: Default::default(),
             }));
             operations.push(Box::new(LoadMemory {
                 width: source_width,
+                keys: Default::default(),
             }));
         }
 
@@ -47,6 +50,7 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     operations.push(Box::new(StoreRegister {
         width: destination_width,
         destination: destination_register,
+        keys: Default::default(),
     }));
 
     Some(operations)

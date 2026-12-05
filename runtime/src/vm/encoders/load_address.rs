@@ -1,11 +1,12 @@
 use crate::runtime::Runtime;
 use crate::vm::bytecode::{VMCode, VMMemory, VMRegister};
-use crate::vm::encoders::{Effect, Encode};
+use crate::vm::encoders::{Effect, Encode, Keys};
 use std::any::Any;
 
 #[derive(Debug)]
 pub struct LoadAddress {
     pub source: VMMemory,
+    pub keys: Keys,
 }
 
 impl Encode for LoadAddress {
@@ -22,7 +23,15 @@ impl Encode for LoadAddress {
     }
 
     fn encode(&self, rt: &mut Runtime) -> Vec<u8> {
-        self.source.encode(rt)
+        let mut bytes = self
+            .keys
+            .bytes((self.consumes() + self.produces()) as usize);
+        bytes.extend(self.source.encode(rt));
+        bytes
+    }
+
+    fn keys(&mut self) -> Option<&mut Keys> {
+        Some(&mut self.keys)
     }
 
     fn reads(&self) -> Vec<Effect> {
@@ -46,5 +55,7 @@ impl Encode for LoadAddress {
         let mut displacement = self.source.displacement.to_le_bytes();
         transform(&mut displacement, 0);
         self.source.displacement = i32::from_le_bytes(displacement);
+        let count = (self.consumes() + self.produces()) as usize;
+        self.keys.seal(count, transform);
     }
 }

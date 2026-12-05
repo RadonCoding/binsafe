@@ -16,7 +16,10 @@ pub fn operation() -> Program {
                 b.outputs(vec![output], width);
 
                 b.flags_always(vec![
-                    (Flag::Carry, b.equal(b.input(0, width), b.constant(0, width), width)),
+                    (
+                        Flag::Carry,
+                        b.equal(b.input(0, width), b.constant(0, width), width),
+                    ),
                     (Flag::Zero, b.equal(output, b.constant(0, width), width)),
                 ]);
             },

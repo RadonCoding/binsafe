@@ -17,7 +17,6 @@ pub mod cmov;
 pub mod cmpxchg;
 pub mod convert;
 pub mod cpuid;
-pub mod reciprocal;
 pub mod divide;
 pub mod extend;
 pub mod integer;
@@ -26,6 +25,7 @@ pub mod multiply;
 pub mod pcmpeqb;
 pub mod pmovskb;
 pub mod rdtsc;
+pub mod reciprocal;
 pub mod scalar;
 pub mod set;
 pub mod stack;
@@ -97,13 +97,18 @@ fn source(
             operations.push(Box::new(LoadRegister {
                 width,
                 source: VMRegister::from(instruction.op_register(index)),
+                keys: Default::default(),
             }));
         }
         OpKind::Memory => {
             operations.push(Box::new(LoadAddress {
                 source: VMMemory::from(instruction),
+                keys: Default::default(),
             }));
-            operations.push(Box::new(LoadMemory { width }));
+            operations.push(Box::new(LoadMemory {
+                keys: Default::default(),
+                width,
+            }));
         }
         kind if is_immediate(kind) => {
             let immediate_source = operation_immediate(instruction, kind);
@@ -111,6 +116,7 @@ fn source(
             operations.push(Box::new(LoadImmediate {
                 width: immediate_width,
                 source: immediate_source.to_le_bytes()[..immediate_width.size()].to_vec(),
+                keys: Default::default(),
             }));
         }
         _ => unreachable!(),

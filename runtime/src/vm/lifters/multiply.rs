@@ -9,9 +9,13 @@ use crate::vm::lifters::{operation_immediate, operation_width, source};
 
 pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     match instruction.mnemonic() {
-        Mnemonic::Mul => wide(instruction, |width| Mul { width }),
+        Mnemonic::Mul => wide(instruction, |width| Mul {
+            keys: Default::default(),
+            width,
+        }),
         Mnemonic::Imul if instruction.op_count() == 1 => wide(instruction, |width| Mul {
             width: width.signed(),
+            keys: Default::default(),
         }),
         Mnemonic::Imul => narrow(instruction),
         mnemonic => panic!("unsupported mnemonic: {mnemonic:?}"),
@@ -29,6 +33,7 @@ pub fn wide<O: Encode + 'static>(
     operations.push(Box::new(LoadRegister {
         width,
         source: VMRegister::Rax,
+        keys: Default::default(),
     }));
 
     source(&mut operations, instruction, 0, width)?;
@@ -40,20 +45,24 @@ pub fn wide<O: Encode + 'static>(
             operations.push(Box::new(StoreRegister {
                 width: VMWidth::Lower8,
                 destination: VMRegister::Rax,
+                keys: Default::default(),
             }));
             operations.push(Box::new(StoreRegister {
                 width: VMWidth::Higher8,
                 destination: VMRegister::Rax,
+                keys: Default::default(),
             }));
         }
         _ => {
             operations.push(Box::new(StoreRegister {
                 width,
                 destination: VMRegister::Rax,
+                keys: Default::default(),
             }));
             operations.push(Box::new(StoreRegister {
                 width,
                 destination: VMRegister::Rdx,
+                keys: Default::default(),
             }));
         }
     }
@@ -72,6 +81,7 @@ pub fn narrow(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
             operations.push(Box::new(LoadRegister {
                 width: destination_width,
                 source: destination_register,
+                keys: Default::default(),
             }));
             source(&mut operations, instruction, 1, destination_width)?;
         }
@@ -83,6 +93,7 @@ pub fn narrow(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
             operations.push(Box::new(LoadImmediate {
                 width: immediate_width,
                 source: immediate_source.to_le_bytes()[..immediate_width.size()].to_vec(),
+                keys: Default::default(),
             }));
         }
         _ => unreachable!(),
@@ -90,10 +101,12 @@ pub fn narrow(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
 
     operations.push(Box::new(Mul {
         width: destination_width.signed(),
+        keys: Default::default(),
     }));
     operations.push(Box::new(StoreRegister {
         width: destination_width,
         destination: destination_register,
+        keys: Default::default(),
     }));
     operations.push(Box::new(Discard::new()));
 

@@ -23,12 +23,19 @@ pub fn operation() -> Program {
 
                 b.outputs(vec![output], width);
 
-                let count =
-                    b.bit_and(amount, b.bit_or(b.sign_bit(width), b.constant(0x1f, width), width), width);
+                let count = b.bit_and(
+                    amount,
+                    b.bit_or(b.sign_bit(width), b.constant(0x1f, width), width),
+                    width,
+                );
 
                 let carry = b.bit_set(value, b.sub(b.bit_size(width), count, width), width);
                 let overflow = b.greater_than(
-                    b.bit_xor(b.bit_shr(value, b.sign_bit(width), width), b.bit_shr(output, b.sign_bit(width), width), width),
+                    b.bit_xor(
+                        b.bit_shr(value, b.sign_bit(width), width),
+                        b.bit_shr(output, b.sign_bit(width), width),
+                        width,
+                    ),
                     b.constant(0, width),
                     width,
                 );

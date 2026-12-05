@@ -1,11 +1,12 @@
 use crate::runtime::Runtime;
 use crate::vm::bytecode::{VMCode, VMRegister, VMWidth};
-use crate::vm::encoders::{Effect, Encode};
+use crate::vm::encoders::{Effect, Encode, Keys};
 use std::any::Any;
 
 #[derive(Debug)]
 pub struct Shl {
     pub width: VMWidth,
+    pub keys: Keys,
 }
 
 impl Encode for Shl {
@@ -22,7 +23,20 @@ impl Encode for Shl {
     }
 
     fn encode(&self, rt: &mut Runtime) -> Vec<u8> {
-        vec![rt.mapper.index(self.width)]
+        let mut bytes = vec![rt.mapper.index(self.width)];
+        bytes.extend(
+            self.keys
+                .bytes((self.consumes() + self.produces()) as usize),
+        );
+        bytes
+    }
+    fn keys(&mut self) -> Option<&mut Keys> {
+        Some(&mut self.keys)
+    }
+
+    fn seal(&mut self, _rt: &mut Runtime, transform: &mut dyn FnMut(&mut [u8], usize)) {
+        let count = (self.consumes() + self.produces()) as usize;
+        self.keys.seal(count, transform);
     }
 
     fn writes(&self) -> Vec<super::Effect> {

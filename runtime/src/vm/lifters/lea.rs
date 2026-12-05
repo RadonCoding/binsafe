@@ -16,10 +16,12 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     Some(vec![
         Box::new(LoadAddress {
             source: VMMemory::from(instruction),
+            keys: Default::default(),
         }),
         Box::new(StoreRegister {
             width: destination_width,
             destination: destination_register,
+            keys: Default::default(),
         }),
     ])
 }
