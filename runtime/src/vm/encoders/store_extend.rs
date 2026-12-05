@@ -1,12 +1,12 @@
 use crate::runtime::Runtime;
-use crate::vm::bytecode::{VMCode, VMVec, VMWidth};
+use crate::vm::bytecode::{VMCode, VMVector, VMWidth};
 use crate::vm::encoders::{Effect, Encode};
 use std::any::Any;
 
 #[derive(Debug)]
 pub struct StoreExtend {
     pub width: VMWidth,
-    pub destination: VMVec,
+    pub destination: VMVector,
 }
 
 impl Encode for StoreExtend {
@@ -23,7 +23,10 @@ impl Encode for StoreExtend {
     }
 
     fn encode(&self, rt: &mut Runtime) -> Vec<u8> {
-        vec![rt.mapper.index(self.width), rt.mapper.index(self.destination)]
+        vec![
+            rt.mapper.index(self.width),
+            rt.mapper.index(self.destination),
+        ]
     }
 
     fn writes(&self) -> Vec<super::Effect> {

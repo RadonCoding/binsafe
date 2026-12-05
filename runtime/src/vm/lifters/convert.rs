@@ -1,6 +1,6 @@
 use iced_x86::{Instruction, Mnemonic};
 
-use crate::vm::bytecode::{VMReg, VMWidth};
+use crate::vm::bytecode::{VMRegister, VMWidth};
 use crate::vm::encoders::{load_register::LoadRegister, store_register::StoreRegister, Encode};
 
 pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
@@ -14,11 +14,11 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     Some(vec![
         Box::new(LoadRegister {
             width: source.signed(),
-            source: VMReg::Rax,
+            source: VMRegister::Rax,
         }),
         Box::new(StoreRegister {
             width: destination,
-            destination: VMReg::Rax,
+            destination: VMRegister::Rax,
         }),
     ])
 }

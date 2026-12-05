@@ -125,7 +125,7 @@ impl Flag {
 }
 
 mapped! {
-    VMReg {
+    VMRegister {
         None,
 
         Rax,
@@ -175,9 +175,9 @@ mapped! {
     }
 }
 
-impl From<Register> for VMReg {
-    fn from(reg: Register) -> Self {
-        match reg {
+impl From<Register> for VMRegister {
+    fn from(register: Register) -> Self {
+        match register {
             Register::None => Self::None,
             Register::RAX | Register::EAX | Register::AX | Register::AL | Register::AH => Self::Rax,
             Register::RCX | Register::ECX | Register::CX | Register::CL | Register::CH => Self::Rcx,
@@ -196,13 +196,13 @@ impl From<Register> for VMReg {
             Register::R14 | Register::R14D | Register::R14W | Register::R14L => Self::R14,
             Register::R15 | Register::R15D | Register::R15W | Register::R15L => Self::R15,
             Register::RIP => Self::VImage,
-            _ => panic!("unsupported register: {reg:?}"),
+            _ => panic!("unsupported register: {register:?}"),
         }
     }
 }
 
 mapped! {
-    VMVec {
+    VMVector {
         Ymm0,
         Ymm1,
         Ymm2,
@@ -222,9 +222,9 @@ mapped! {
     }
 }
 
-impl From<Register> for VMVec {
-    fn from(reg: Register) -> Self {
-        match reg {
+impl From<Register> for VMVector {
+    fn from(register: Register) -> Self {
+        match register {
             Register::XMM0 | Register::YMM0 => Self::Ymm0,
             Register::XMM1 | Register::YMM1 => Self::Ymm1,
             Register::XMM2 | Register::YMM2 => Self::Ymm2,
@@ -241,7 +241,7 @@ impl From<Register> for VMVec {
             Register::XMM13 | Register::YMM13 => Self::Ymm13,
             Register::XMM14 | Register::YMM14 => Self::Ymm14,
             Register::XMM15 | Register::YMM15 => Self::Ymm15,
-            _ => panic!("unsupported register: {reg:?}"),
+            _ => panic!("unsupported register: {register:?}"),
         }
     }
 }
@@ -308,36 +308,43 @@ impl VMWidth {
 }
 
 impl From<Register> for VMWidth {
-    fn from(reg: Register) -> Self {
-        match reg {
-            reg if (reg >= Register::AL && reg <= Register::BL)
-                || (reg >= Register::SPL && reg <= Register::R15L) =>
+    fn from(register: Register) -> Self {
+        match register {
+            register
+                if (register >= Register::AL && register <= Register::BL)
+                    || (register >= Register::SPL && register <= Register::R15L) =>
             {
                 Self::Lower8
             }
-            reg if (reg >= Register::AH && reg <= Register::BH) => Self::Higher8,
-            reg if (reg >= Register::AX && reg <= Register::R15W) => Self::Lower16,
-            reg if (reg >= Register::EAX && reg <= Register::R15D) || reg == Register::EIP => {
+            register if (register >= Register::AH && register <= Register::BH) => Self::Higher8,
+            register if (register >= Register::AX && register <= Register::R15W) => Self::Lower16,
+            register
+                if (register >= Register::EAX && register <= Register::R15D)
+                    || register == Register::EIP =>
+            {
                 Self::Lower32
             }
-            reg if (reg >= Register::RAX && reg <= Register::R15) || reg == Register::RIP => {
+            register
+                if (register >= Register::RAX && register <= Register::R15)
+                    || register == Register::RIP =>
+            {
                 Self::Lower64
             }
-            reg if reg >= Register::XMM0 && reg <= Register::XMM31 => Self::Lower128,
-            reg if reg >= Register::YMM0 && reg <= Register::YMM31 => Self::Lower256,
-            _ => panic!("unsupported register: {reg:?}"),
+            register if register >= Register::XMM0 && register <= Register::XMM31 => Self::Lower128,
+            register if register >= Register::YMM0 && register <= Register::YMM31 => Self::Lower256,
+            _ => panic!("unsupported register: {register:?}"),
         }
     }
 }
 
 mapped! {
-    VMSeg {
+    VMSegment {
         None,
         Gs,
     }
 }
 
-impl From<Register> for VMSeg {
+impl From<Register> for VMSegment {
     fn from(reg: Register) -> Self {
         match reg {
             Register::None => Self::None,
@@ -348,15 +355,15 @@ impl From<Register> for VMSeg {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct VMMem {
-    pub base: VMReg,
-    pub index: VMReg,
+pub struct VMMemory {
+    pub base: VMRegister,
+    pub index: VMRegister,
     pub scale: u8,
     pub displacement: i32,
-    pub segment: VMSeg,
+    pub segment: VMSegment,
 }
 
-impl Encode for VMMem {
+impl Encode for VMMemory {
     fn as_any(&self) -> &dyn Any {
         self
     }
@@ -380,15 +387,15 @@ impl Encode for VMMem {
     }
 }
 
-impl From<&Instruction> for VMMem {
+impl From<&Instruction> for VMMemory {
     fn from(instruction: &Instruction) -> Self {
-        let base = VMReg::from(instruction.memory_base());
-        let index = VMReg::from(instruction.memory_index());
+        let base = VMRegister::from(instruction.memory_base());
+        let index = VMRegister::from(instruction.memory_index());
         let scale = instruction.memory_index_scale() as u8;
         let displacement = (instruction.memory_displacement64() as i64)
             .try_into()
             .unwrap();
-        let segment = VMSeg::from(instruction.segment_prefix());
+        let segment = VMSegment::from(instruction.segment_prefix());
 
         Self {
             base,

@@ -1,5 +1,5 @@
 use crate::runtime::Runtime;
-use crate::vm::bytecode::{VMCode, VMReg};
+use crate::vm::bytecode::{VMCode, VMRegister};
 use crate::vm::encoders::{Effect, Encode};
 use std::any::Any;
 
@@ -24,13 +24,13 @@ impl Encode for Back {
     }
 
     fn reads(&self) -> Vec<Effect> {
-        vec![Effect::Register(VMReg::Rsp)]
+        vec![Effect::Register(VMRegister::Rsp)]
     }
 
     fn writes(&self) -> Vec<Effect> {
         vec![
-            Effect::Register(VMReg::Rsp),
-            Effect::Register(VMReg::NBranch),
+            Effect::Register(VMRegister::Rsp),
+            Effect::Register(VMRegister::NBranch),
         ]
     }
 

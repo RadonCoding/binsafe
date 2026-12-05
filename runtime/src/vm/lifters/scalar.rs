@@ -1,4 +1,4 @@
-use crate::vm::bytecode::{VMMem, VMVec, VMWidth};
+use crate::vm::bytecode::{VMMemory, VMVector, VMWidth};
 use crate::vm::encoders::store_extend::StoreExtend;
 use crate::vm::encoders::{
     load_address::LoadAddress, load_memory::LoadMemory, load_vector::LoadVector,
@@ -17,24 +17,24 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
 
     match (instruction.op1_kind(), instruction.op0_kind()) {
         (OpKind::Register, OpKind::Register) => {
-            let source = VMVec::from(instruction.op1_register());
+            let source = VMVector::from(instruction.op1_register());
             operations.push(Box::new(LoadVector { width, source }));
-            let destination = VMVec::from(instruction.op0_register());
+            let destination = VMVector::from(instruction.op0_register());
             operations.push(Box::new(StoreMerge { width, destination }));
         }
         (OpKind::Memory, OpKind::Register) => {
-            let destination = VMVec::from(instruction.op0_register());
+            let destination = VMVector::from(instruction.op0_register());
             operations.push(Box::new(LoadAddress {
-                source: VMMem::from(instruction),
+                source: VMMemory::from(instruction),
             }));
             operations.push(Box::new(LoadMemory { width }));
             operations.push(Box::new(StoreExtend { width, destination }));
         }
         (OpKind::Register, OpKind::Memory) => {
-            let source = VMVec::from(instruction.op1_register());
+            let source = VMVector::from(instruction.op1_register());
             operations.push(Box::new(LoadVector { width, source }));
             operations.push(Box::new(LoadAddress {
-                source: VMMem::from(instruction),
+                source: VMMemory::from(instruction),
             }));
             operations.push(Box::new(StoreMemory { width }));
         }

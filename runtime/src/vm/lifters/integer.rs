@@ -1,4 +1,4 @@
-use crate::vm::bytecode::{VMMem, VMReg, VMVec, VMWidth};
+use crate::vm::bytecode::{VMMemory, VMRegister, VMVector, VMWidth};
 use crate::vm::encoders::store_extend::StoreExtend;
 use crate::vm::encoders::store_memory::StoreMemory;
 use crate::vm::encoders::{
@@ -19,10 +19,10 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     match instruction.op1_kind() {
         OpKind::Register => {
             if instruction.op1_register().is_vector_register() {
-                let source = VMVec::from(instruction.op1_register());
+                let source = VMVector::from(instruction.op1_register());
                 operations.push(Box::new(LoadVector { width, source }));
             } else {
-                let source_register = VMReg::from(instruction.op1_register());
+                let source_register = VMRegister::from(instruction.op1_register());
                 operations.push(Box::new(LoadRegister {
                     width,
                     source: source_register,
@@ -31,7 +31,7 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
         }
         OpKind::Memory => {
             operations.push(Box::new(LoadAddress {
-                source: VMMem::from(instruction),
+                source: VMMemory::from(instruction),
             }));
             operations.push(Box::new(LoadMemory { width }));
         }
@@ -41,16 +41,16 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     match instruction.op0_kind() {
         OpKind::Register => {
             if instruction.op0_register().is_vector_register() {
-                let destination = VMVec::from(instruction.op0_register());
+                let destination = VMVector::from(instruction.op0_register());
                 operations.push(Box::new(StoreExtend { width, destination }));
             } else {
-                let destination = VMReg::from(instruction.op0_register());
+                let destination = VMRegister::from(instruction.op0_register());
                 operations.push(Box::new(StoreRegister { width, destination }));
             }
         }
         OpKind::Memory => {
             operations.push(Box::new(LoadAddress {
-                source: VMMem::from(instruction),
+                source: VMMemory::from(instruction),
             }));
             operations.push(Box::new(StoreMemory { width }));
         }

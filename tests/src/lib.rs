@@ -26,7 +26,7 @@ use runtime::{
     mapper::Mappable,
     runtime::{BoolDef, DataDef, FnDef, Runtime},
     vm::{
-        bytecode::{Flag, VMReg, VMVec},
+        bytecode::{Flag, VMRegister, VMVector},
         utils::register,
     },
 };
@@ -69,19 +69,19 @@ const XSTATE_MASK_AVX: u64 = 4;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct State {
-    pub registers: HashMap<VMReg, u64>,
-    pub vectors: HashMap<VMVec, [u128; 2]>,
+    pub registers: HashMap<VMRegister, u64>,
+    pub vectors: HashMap<VMVector, [u128; 2]>,
     pub exception: Option<u32>,
 }
 
 pub enum Difference {
-    Register(VMReg, u64, u64),
-    Vector(VMVec, [u128; 2], [u128; 2]),
+    Register(VMRegister, u64, u64),
+    Vector(VMVector, [u128; 2], [u128; 2]),
     Exception(u32, u32),
 }
 
 impl State {
-    pub fn with<T: TryInto<u64>>(mut self, register: VMReg, value: T) -> Self
+    pub fn with<T: TryInto<u64>>(mut self, register: VMRegister, value: T) -> Self
     where
         T::Error: std::fmt::Debug,
     {
@@ -89,7 +89,7 @@ impl State {
         self
     }
 
-    pub fn zeroed(self, register: VMReg) -> Self {
+    pub fn zeroed(self, register: VMRegister) -> Self {
         self.with(register, 0u64)
     }
 
@@ -207,7 +207,7 @@ impl Executor {
             // mov rax, ...
             self.rt.asm.mov(rax, value).unwrap();
 
-            if register == VMReg::Flags {
+            if register == VMRegister::Flags {
                 register::pack(&mut self.rt, rax, rcx, rdx);
                 // mov [r12 + ...], rcx
                 self.rt.asm.mov(ptr(r12 + offset), rcx).unwrap();
@@ -222,7 +222,7 @@ impl Executor {
             .asm
             .mov(
                 r8,
-                ptr(r12 + self.rt.mapper.index(VMReg::VVector) as i32 * 8),
+                ptr(r12 + self.rt.mapper.index(VMRegister::VVector) as i32 * 8),
             )
             .unwrap();
 
@@ -258,14 +258,14 @@ impl Executor {
         // add rax, ...
         self.rt.asm.add(rax, size_of::<i32>() as i32).unwrap();
         // mov [r12 + ...], rax
-        register::store(&mut self.rt, r12, VMReg::BPointer, rax);
+        register::store(&mut self.rt, r12, VMRegister::BPointer, rax);
 
-        let mut entry = [0u64; VMReg::COUNT];
+        let mut entry = [0u64; VMRegister::COUNT];
 
         // mov r8, ...
         self.rt.asm.mov(r8, entry.as_mut_ptr() as u64).unwrap();
 
-        for slot in 0..VMReg::COUNT {
+        for slot in 0..VMRegister::COUNT {
             // mov r9, [r12 + ...]
             self.rt.asm.mov(r9, ptr(r12 + slot as i32 * 8)).unwrap();
             // mov [r8 + ...], r9
@@ -278,8 +278,8 @@ impl Executor {
             .call(self.rt.function_labels[&FnDef::VmDispatch])
             .unwrap();
 
-        let mut registers = [0u64; VMReg::COUNT];
-        let mut vectors = [[0u128; 2]; VMVec::COUNT];
+        let mut registers = [0u64; VMRegister::COUNT];
+        let mut vectors = [[0u128; 2]; VMVector::COUNT];
 
         // mov r8, ...
         self.rt.asm.mov(r8, registers.as_mut_ptr() as u64).unwrap();
@@ -287,7 +287,7 @@ impl Executor {
         for register in VIRTUAL_REGISTERS {
             let index = self.rt.mapper.index(register) as i32 * 8;
 
-            if register == VMReg::Flags {
+            if register == VMRegister::Flags {
                 // mov rax, [r12 + ...]
                 self.rt.asm.mov(rax, ptr(r12 + index)).unwrap();
                 // Restore the flags to their native positions:
@@ -307,7 +307,7 @@ impl Executor {
             .asm
             .mov(
                 r8,
-                ptr(r12 + self.rt.mapper.index(VMReg::VVector) as i32 * 8),
+                ptr(r12 + self.rt.mapper.index(VMRegister::VVector) as i32 * 8),
             )
             .unwrap();
         // mov r9, ...

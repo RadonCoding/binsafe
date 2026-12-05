@@ -5,7 +5,7 @@ use crate::protections::virtualization::attestation::*;
 use exe::{Buffer, PE, RVA};
 use runtime::mapper::Mappable;
 use runtime::runtime::{DataDef, FnDef};
-use runtime::vm::bytecode::{VMReg, VMSeg, VMWidth};
+use runtime::vm::bytecode::{VMRegister, VMSegment, VMWidth};
 use runtime::vm::encoders::Encode;
 
 pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>> {
@@ -44,85 +44,91 @@ pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>>
 
     instructions.extend(foreach(
         engine,
-        VMReg::Rax,
+        VMRegister::Rax,
         Bound::Immediate(count),
         1,
         |engine| {
             let mut outer = Vec::<Box<dyn Encode>>::new();
 
             outer.extend(load_memory(
-                VMReg::VImage,
-                VMReg::Rax,
+                VMRegister::VImage,
+                VMRegister::Rax,
                 8,
                 functions,
-                VMSeg::None,
+                VMSegment::None,
                 VMWidth::Lower64,
             ));
-            outer.extend(store_register(VMReg::Rcx));
+            outer.extend(store_register(VMRegister::Rcx));
 
-            outer.extend(load_register(VMReg::Rcx));
+            outer.extend(load_register(VMRegister::Rcx));
             outer.extend(immediate(0x20));
             outer.extend(shr(None, None));
-            outer.extend(store_register(VMReg::Rdx));
+            outer.extend(store_register(VMRegister::Rdx));
 
-            outer.extend(mask(Some(VMReg::Rcx), 0xFFFF_FFFF));
-            outer.extend(load_register(VMReg::VImage));
+            outer.extend(mask(Some(VMRegister::Rcx), 0xFFFF_FFFF));
+            outer.extend(load_register(VMRegister::VImage));
             outer.extend(add(None, None));
-            outer.extend(store_register(VMReg::Rcx));
+            outer.extend(store_register(VMRegister::Rcx));
 
-            outer.extend(mask(Some(VMReg::Rdx), 7));
-            outer.extend(store_register(VMReg::R8));
-            outer.extend(sub(Some(VMReg::Rdx), Some(VMReg::R8)));
-            outer.extend(store_register(VMReg::R9));
+            outer.extend(mask(Some(VMRegister::Rdx), 7));
+            outer.extend(store_register(VMRegister::R8));
+            outer.extend(sub(Some(VMRegister::Rdx), Some(VMRegister::R8)));
+            outer.extend(store_register(VMRegister::R9));
 
             outer.extend(foreach(
                 engine,
-                VMReg::R10,
-                Bound::Register(VMReg::R9),
+                VMRegister::R10,
+                Bound::Register(VMRegister::R9),
                 8,
                 |engine| {
                     let mut inner = Vec::<Box<dyn Encode>>::new();
 
-                    inner.extend(load_register(VMReg::Vp0));
+                    inner.extend(load_register(VMRegister::Vp0));
                     inner.extend(load_memory(
-                        VMReg::Rcx,
-                        VMReg::R10,
+                        VMRegister::Rcx,
+                        VMRegister::R10,
                         1,
                         0,
-                        VMSeg::None,
+                        VMSegment::None,
                         VMWidth::Lower64,
                     ));
                     inner.extend(xor(None, None));
                     inner.extend(register_lcg(engine, None));
-                    inner.extend(store_register(VMReg::Vp0));
+                    inner.extend(store_register(VMRegister::Vp0));
 
                     inner
                 },
             ));
 
-            outer.extend(compute_memory(VMReg::Rcx, VMReg::R9, 1, 0, VMSeg::None));
-            outer.extend(store_register(VMReg::Rdx));
+            outer.extend(compute_memory(
+                VMRegister::Rcx,
+                VMRegister::R9,
+                1,
+                0,
+                VMSegment::None,
+            ));
+            outer.extend(store_register(VMRegister::Rdx));
 
             outer.extend(foreach(
                 engine,
-                VMReg::R9,
-                Bound::Register(VMReg::R8),
+                VMRegister::R9,
+                Bound::Register(VMRegister::R8),
                 1,
                 |engine| {
                     let mut inner = Vec::<Box<dyn Encode>>::new();
 
-                    inner.extend(load_register(VMReg::Vp0));
+                    inner.extend(load_register(VMRegister::Vp0));
                     inner.extend(load_memory(
-                        VMReg::Rdx,
-                        VMReg::R9,
+                        VMRegister::Rdx,
+                        VMRegister::R9,
                         1,
                         0,
-                        VMSeg::None,
+                        VMSegment::None,
                         VMWidth::Lower8,
                     ));
                     inner.extend(xor(None, None));
                     inner.extend(register_lcg(engine, None));
-                    inner.extend(store_register(VMReg::Vp0));
+                    inner.extend(store_register(VMRegister::Vp0));
 
                     inner
                 },

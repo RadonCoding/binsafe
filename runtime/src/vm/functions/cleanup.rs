@@ -2,7 +2,7 @@ use iced_x86::code_asm::{ptr, qword_ptr, r12, r12d, rcx};
 
 use crate::{
     runtime::{DataDef, FnDef, Runtime},
-    vm::{bytecode::VMReg, utils},
+    vm::{bytecode::VMRegister, utils},
 };
 
 pub fn build(rt: &mut Runtime) {
@@ -19,7 +19,7 @@ pub fn build(rt: &mut Runtime) {
     rt.asm.mov(r12, ptr(0x1480 + r12 * 8).gs()).unwrap();
 
     // mov rcx, [r12 + ...]
-    utils::register::load(rt, r12, rcx, VMReg::VShadow);
+    utils::register::load(rt, r12, rcx, VMRegister::VShadow);
     // test rcx, rcx
     rt.asm.test(rcx, rcx).unwrap();
     // jz ...

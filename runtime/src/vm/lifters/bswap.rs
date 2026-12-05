@@ -1,6 +1,6 @@
 use iced_x86::Instruction;
 
-use crate::vm::bytecode::VMReg;
+use crate::vm::bytecode::VMRegister;
 use crate::vm::encoders::{
     byte_swap::ByteSwap, load_register::LoadRegister, store_register::StoreRegister, Encode,
 };
@@ -8,7 +8,7 @@ use crate::vm::lifters::operation_width;
 
 pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     let destination_width = operation_width(instruction, 0);
-    let destination_register = VMReg::from(instruction.op0_register());
+    let destination_register = VMRegister::from(instruction.op0_register());
 
     Some(vec![
         Box::new(LoadRegister {

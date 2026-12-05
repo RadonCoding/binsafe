@@ -1,4 +1,4 @@
-use crate::vm::bytecode::{VMReg, VMWidth};
+use crate::vm::bytecode::{VMRegister, VMWidth};
 use crate::vm::encoders::{
     cpuid::Cpuid, load_register::LoadRegister, store_register::StoreRegister, Encode,
 };
@@ -8,28 +8,28 @@ pub fn encode(_instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     Some(vec![
         Box::new(LoadRegister {
             width: VMWidth::Lower32,
-            source: VMReg::Rax,
+            source: VMRegister::Rax,
         }),
         Box::new(LoadRegister {
             width: VMWidth::Lower32,
-            source: VMReg::Rcx,
+            source: VMRegister::Rcx,
         }),
         Box::new(Cpuid::new()),
         Box::new(StoreRegister {
             width: VMWidth::Lower32,
-            destination: VMReg::Rdx,
+            destination: VMRegister::Rdx,
         }),
         Box::new(StoreRegister {
             width: VMWidth::Lower32,
-            destination: VMReg::Rcx,
+            destination: VMRegister::Rcx,
         }),
         Box::new(StoreRegister {
             width: VMWidth::Lower32,
-            destination: VMReg::Rbx,
+            destination: VMRegister::Rbx,
         }),
         Box::new(StoreRegister {
             width: VMWidth::Lower32,
-            destination: VMReg::Rax,
+            destination: VMRegister::Rax,
         }),
     ])
 }

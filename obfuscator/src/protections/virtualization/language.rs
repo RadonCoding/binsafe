@@ -1,6 +1,6 @@
 use crate::engine::Engine;
 use runtime::runtime::{DataDef, FnDef, ImportDef};
-use runtime::vm::bytecode::{Flag, VMCondition, VMLogic, VMMem, VMReg, VMSeg, VMWidth};
+use runtime::vm::bytecode::{Flag, VMCondition, VMLogic, VMMemory, VMRegister, VMSegment, VMWidth};
 use runtime::vm::encoders::add::Add;
 use runtime::vm::encoders::and::And;
 use runtime::vm::encoders::block::{Block, Jump, Target};
@@ -28,7 +28,7 @@ use runtime::vm::encoders::Encode;
 
 pub enum Bound {
     Immediate(usize),
-    Register(VMReg),
+    Register(VMRegister),
 }
 
 pub fn immediate(value: u64) -> Vec<Box<dyn Encode>> {
@@ -40,7 +40,7 @@ pub fn immediate(value: u64) -> Vec<Box<dyn Encode>> {
 
 pub fn skip<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
     engine: &mut Engine,
-    register: VMReg,
+    register: VMRegister,
     condition: VMCondition,
     body: F,
 ) -> Vec<Box<dyn Encode>> {
@@ -64,7 +64,7 @@ pub fn skip<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
 
 pub fn foreach<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
     engine: &mut Engine,
-    counter: VMReg,
+    counter: VMRegister,
     bound: Bound,
     step: u64,
     body: F,
@@ -135,7 +135,7 @@ pub fn foreach<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
 
 pub fn repeat<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
     engine: &mut Engine,
-    register: VMReg,
+    register: VMRegister,
     condition: VMCondition,
     body: F,
 ) -> Vec<Box<dyn Encode>> {
@@ -217,17 +217,17 @@ pub fn forever<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
 
 pub fn compute_data(engine: &mut Engine, def: DataDef) -> Vec<Box<dyn Encode>> {
     let displacement = engine.rt.lookup(engine.rt.data_labels[&def]) as i32;
-    compute_memory(VMReg::VImage, VMReg::None, 1, displacement, VMSeg::None)
+    compute_memory(VMRegister::VImage, VMRegister::None, 1, displacement, VMSegment::None)
 }
 
 pub fn load_data(engine: &mut Engine, def: DataDef, width: VMWidth) -> Vec<Box<dyn Encode>> {
     let displacement = engine.rt.lookup(engine.rt.data_labels[&def]) as i32;
     load_memory(
-        VMReg::VImage,
-        VMReg::None,
+        VMRegister::VImage,
+        VMRegister::None,
         1,
         displacement,
-        VMSeg::None,
+        VMSegment::None,
         width,
     )
 }
@@ -240,11 +240,11 @@ pub fn load_data_at(
 ) -> Vec<Box<dyn Encode>> {
     let displacement = engine.rt.lookup(engine.rt.data_labels[&def]) as i32 + offset;
     load_memory(
-        VMReg::VImage,
-        VMReg::None,
+        VMRegister::VImage,
+        VMRegister::None,
         1,
         displacement,
-        VMSeg::None,
+        VMSegment::None,
         width,
     )
 }
@@ -253,11 +253,11 @@ pub fn store_data_at(engine: &mut Engine, def: DataDef, offset: i32) -> Vec<Box<
     let displacement = engine.rt.lookup(engine.rt.data_labels[&def]) as i32 + offset;
     let mut instructions = Vec::<Box<dyn Encode>>::new();
     instructions.extend(compute_memory(
-        VMReg::VImage,
-        VMReg::None,
+        VMRegister::VImage,
+        VMRegister::None,
         1,
         displacement,
-        VMSeg::None,
+        VMSegment::None,
     ));
     instructions.push(Box::new(StoreMemory {
         width: VMWidth::Lower64,
@@ -265,7 +265,7 @@ pub fn store_data_at(engine: &mut Engine, def: DataDef, offset: i32) -> Vec<Box<
     instructions
 }
 
-pub fn load_absolute(engine: &mut Engine, def: DataDef, register: VMReg) -> Vec<Box<dyn Encode>> {
+pub fn load_absolute(engine: &mut Engine, def: DataDef, register: VMRegister) -> Vec<Box<dyn Encode>> {
     let mut operations = Vec::<Box<dyn Encode>>::new();
 
     operations.extend(compute_data(engine, def));
@@ -274,10 +274,10 @@ pub fn load_absolute(engine: &mut Engine, def: DataDef, register: VMReg) -> Vec<
     operations.extend(load_register(register));
     operations.extend(load_memory(
         register,
-        VMReg::None,
+        VMRegister::None,
         1,
         0,
-        VMSeg::None,
+        VMSegment::None,
         VMWidth::SLower32,
     ));
     operations.extend(add(None, None));
@@ -317,7 +317,7 @@ pub fn reciprocal(value: u32) -> Vec<Box<dyn Encode>> {
     instructions
 }
 
-pub fn set_register(register: VMReg, value: u64) -> Vec<Box<dyn Encode>> {
+pub fn set_register(register: VMRegister, value: u64) -> Vec<Box<dyn Encode>> {
     vec![
         Box::new(LoadImmediate {
             width: VMWidth::Lower64,
@@ -330,7 +330,7 @@ pub fn set_register(register: VMReg, value: u64) -> Vec<Box<dyn Encode>> {
     ]
 }
 
-pub fn increment(register: VMReg, amount: u64) -> Vec<Box<dyn Encode>> {
+pub fn increment(register: VMRegister, amount: u64) -> Vec<Box<dyn Encode>> {
     vec![
         Box::new(LoadRegister {
             width: VMWidth::Lower64,
@@ -354,7 +354,7 @@ pub fn reserve(amount: u64) -> Vec<Box<dyn Encode>> {
     vec![
         Box::new(LoadRegister {
             width: VMWidth::Lower64,
-            source: VMReg::Rsp,
+            source: VMRegister::Rsp,
         }),
         Box::new(LoadImmediate {
             width: VMWidth::Lower64,
@@ -365,7 +365,7 @@ pub fn reserve(amount: u64) -> Vec<Box<dyn Encode>> {
         }),
         Box::new(StoreRegister {
             width: VMWidth::Lower64,
-            destination: VMReg::Rsp,
+            destination: VMRegister::Rsp,
         }),
     ]
 }
@@ -374,7 +374,7 @@ pub fn release(amount: u64) -> Vec<Box<dyn Encode>> {
     vec![
         Box::new(LoadRegister {
             width: VMWidth::Lower64,
-            source: VMReg::Rsp,
+            source: VMRegister::Rsp,
         }),
         Box::new(LoadImmediate {
             width: VMWidth::Lower64,
@@ -385,12 +385,12 @@ pub fn release(amount: u64) -> Vec<Box<dyn Encode>> {
         }),
         Box::new(StoreRegister {
             width: VMWidth::Lower64,
-            destination: VMReg::Rsp,
+            destination: VMRegister::Rsp,
         }),
     ]
 }
 
-pub fn invoke(engine: &mut Engine, target: VMReg) -> Vec<Box<dyn Encode>> {
+pub fn invoke(engine: &mut Engine, target: VMRegister) -> Vec<Box<dyn Encode>> {
     vec![
         Box::new(LoadRegister {
             width: VMWidth::Lower64,
@@ -402,7 +402,7 @@ pub fn invoke(engine: &mut Engine, target: VMReg) -> Vec<Box<dyn Encode>> {
 
 pub fn import(engine: &mut Engine, def: ImportDef) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
-    instructions.extend(set_register(VMReg::Rcx, engine.rt.mapper.index(def) as u64));
+    instructions.extend(set_register(VMRegister::Rcx, engine.rt.mapper.index(def) as u64));
     instructions.extend(call(engine, FnDef::Resolve));
     instructions
 }
@@ -411,33 +411,33 @@ pub fn call(engine: &mut Engine, def: FnDef) -> Vec<Box<dyn Encode>> {
     let displacement = engine.rt.lookup(engine.rt.function_labels[&def]) as i32;
     vec![
         Box::new(LoadAddress {
-            source: VMMem {
-                base: VMReg::VImage,
-                index: VMReg::None,
+            source: VMMemory {
+                base: VMRegister::VImage,
+                index: VMRegister::None,
                 scale: 1,
                 displacement,
-                segment: VMSeg::None,
+                segment: VMSegment::None,
             },
         }),
         Box::new(Branch::call(&mut engine.rt.mapper)),
     ]
 }
 
-pub fn load_register(source: VMReg) -> Vec<Box<dyn Encode>> {
+pub fn load_register(source: VMRegister) -> Vec<Box<dyn Encode>> {
     vec![Box::new(LoadRegister {
         width: VMWidth::Lower64,
         source,
     })]
 }
 
-pub fn store_register(destination: VMReg) -> Vec<Box<dyn Encode>> {
+pub fn store_register(destination: VMRegister) -> Vec<Box<dyn Encode>> {
     vec![Box::new(StoreRegister {
         width: VMWidth::Lower64,
         destination,
     })]
 }
 
-pub fn mask(source: Option<VMReg>, mask: u64) -> Vec<Box<dyn Encode>> {
+pub fn mask(source: Option<VMRegister>, mask: u64) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
 
     if let Some(source) = source {
@@ -456,7 +456,7 @@ pub fn mask(source: Option<VMReg>, mask: u64) -> Vec<Box<dyn Encode>> {
     instructions
 }
 
-pub fn sub(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
+pub fn sub(a: Option<VMRegister>, b: Option<VMRegister>) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
 
     if let Some(reg) = a {
@@ -477,7 +477,7 @@ pub fn sub(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
     instructions
 }
 
-pub fn add(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
+pub fn add(a: Option<VMRegister>, b: Option<VMRegister>) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
 
     if let Some(reg) = a {
@@ -498,7 +498,7 @@ pub fn add(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
     instructions
 }
 
-pub fn mul_lower(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
+pub fn mul_lower(a: Option<VMRegister>, b: Option<VMRegister>) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
 
     if let Some(reg) = a {
@@ -523,7 +523,7 @@ pub fn mul_lower(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
     instructions
 }
 
-pub fn mul_higher(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
+pub fn mul_higher(a: Option<VMRegister>, b: Option<VMRegister>) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
 
     if let Some(reg) = a {
@@ -546,7 +546,7 @@ pub fn mul_higher(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
     instructions
 }
 
-pub fn xor(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
+pub fn xor(a: Option<VMRegister>, b: Option<VMRegister>) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
 
     if let Some(reg) = a {
@@ -567,7 +567,7 @@ pub fn xor(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
     instructions
 }
 
-pub fn and(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
+pub fn and(a: Option<VMRegister>, b: Option<VMRegister>) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
 
     if let Some(reg) = a {
@@ -588,7 +588,7 @@ pub fn and(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
     instructions
 }
 
-pub fn or(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
+pub fn or(a: Option<VMRegister>, b: Option<VMRegister>) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
 
     if let Some(reg) = a {
@@ -609,7 +609,7 @@ pub fn or(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
     instructions
 }
 
-pub fn shr(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
+pub fn shr(a: Option<VMRegister>, b: Option<VMRegister>) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
 
     if let Some(reg) = a {
@@ -631,14 +631,14 @@ pub fn shr(a: Option<VMReg>, b: Option<VMReg>) -> Vec<Box<dyn Encode>> {
 }
 
 pub fn compute_memory(
-    base: VMReg,
-    index: VMReg,
+    base: VMRegister,
+    index: VMRegister,
     scale: u8,
     displacement: i32,
-    segment: VMSeg,
+    segment: VMSegment,
 ) -> Vec<Box<dyn Encode>> {
     vec![Box::new(LoadAddress {
-        source: VMMem {
+        source: VMMemory {
             base,
             index,
             scale,
@@ -649,11 +649,11 @@ pub fn compute_memory(
 }
 
 pub fn load_memory(
-    base: VMReg,
-    index: VMReg,
+    base: VMRegister,
+    index: VMRegister,
     scale: u8,
     displacement: i32,
-    segment: VMSeg,
+    segment: VMSegment,
     width: VMWidth,
 ) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
@@ -663,8 +663,8 @@ pub fn load_memory(
 }
 
 pub fn store_immediate(
-    base: VMReg,
-    index: VMReg,
+    base: VMRegister,
+    index: VMRegister,
     scale: u8,
     displacement: i32,
     value: u64,
@@ -675,12 +675,12 @@ pub fn store_immediate(
             source: value.to_le_bytes().to_vec(),
         }),
         Box::new(LoadAddress {
-            source: VMMem {
+            source: VMMemory {
                 base,
                 index,
                 scale,
                 displacement,
-                segment: VMSeg::None,
+                segment: VMSegment::None,
             },
         }),
         Box::new(StoreMemory {
@@ -695,7 +695,7 @@ pub fn flag(engine: &mut Engine, flag: Flag) -> Vec<Box<dyn Encode>> {
     vec![
         Box::new(LoadRegister {
             width: VMWidth::Lower64,
-            source: VMReg::Flags,
+            source: VMRegister::Flags,
         }),
         Box::new(LoadImmediate {
             width: VMWidth::Lower64,

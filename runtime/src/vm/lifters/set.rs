@@ -1,6 +1,6 @@
 use iced_x86::{Code, Instruction, OpKind};
 
-use crate::vm::bytecode::{Flag, VMCondition, VMLogic, VMMem, VMReg, VMWidth};
+use crate::vm::bytecode::{Flag, VMCondition, VMLogic, VMMemory, VMRegister, VMWidth};
 use crate::vm::encoders::block::Block;
 use crate::vm::encoders::load_address::LoadAddress;
 use crate::vm::encoders::load_immediate::LoadImmediate;
@@ -96,7 +96,7 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
 
     match instruction.op0_kind() {
         OpKind::Register => {
-            let destination_register = VMReg::from(instruction.op0_register());
+            let destination_register = VMRegister::from(instruction.op0_register());
 
             operations.push(zero());
             operations.push(Box::new(StoreRegister {
@@ -114,7 +114,7 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
         OpKind::Memory => {
             operations.push(zero());
             operations.push(Box::new(LoadAddress {
-                source: VMMem::from(instruction),
+                source: VMMemory::from(instruction),
             }));
             operations.push(Box::new(StoreMemory {
                 width: VMWidth::Lower8,
@@ -122,7 +122,7 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
             body = vec![
                 one(),
                 Box::new(LoadAddress {
-                    source: VMMem::from(instruction),
+                    source: VMMemory::from(instruction),
                 }),
                 Box::new(StoreMemory {
                     width: VMWidth::Lower8,

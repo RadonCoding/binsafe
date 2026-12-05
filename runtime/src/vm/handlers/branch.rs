@@ -2,7 +2,7 @@ use crate::{
     mapper::Mappable,
     runtime::Runtime,
     vm::{
-        bytecode::{VMLogic, VMReg, VMTest, VMWidth},
+        bytecode::{VMLogic, VMRegister, VMTest, VMWidth},
         handlers::semantic::{
             self,
             builder::{self, Builder, Value},
@@ -101,18 +101,18 @@ pub fn operation(rt: &mut Runtime) -> Program {
             b.dispatch(logic, |s| {
                 s.on(jump, |b| {
                     b.write_register(
-                        VMReg::NBranch,
+                        VMRegister::NBranch,
                         b.input(0, VMWidth::Lower64),
                         VMWidth::Lower64,
                     )
                 });
                 s.on(call, |b| {
                     b.write_register(
-                        VMReg::NBranch,
+                        VMRegister::NBranch,
                         b.input(0, VMWidth::Lower64),
                         VMWidth::Lower64,
                     );
-                    b.push(b.register(VMReg::NExit, VMWidth::Lower64));
+                    b.push(b.register(VMRegister::NExit, VMWidth::Lower64));
                 });
                 s.on(skip, |b| b.advance(b.input(0, VMWidth::Lower64)));
             });

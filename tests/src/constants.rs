@@ -2,48 +2,48 @@ use iced_x86::{Register, UsedRegister};
 use runtime::{
     mapper::Mappable,
     utils,
-    vm::bytecode::{VMReg, VMVec},
+    vm::bytecode::{VMRegister, VMVector},
 };
 
 use crate::State;
 
-pub const VIRTUAL_REGISTERS: [VMReg; 17] = [
-    VMReg::Rax,
-    VMReg::Rcx,
-    VMReg::Rdx,
-    VMReg::Rbx,
-    VMReg::Rsp,
-    VMReg::Rbp,
-    VMReg::Rsi,
-    VMReg::Rdi,
-    VMReg::R8,
-    VMReg::R9,
-    VMReg::R10,
-    VMReg::R11,
-    VMReg::R12,
-    VMReg::R13,
-    VMReg::R14,
-    VMReg::R15,
-    VMReg::Flags,
+pub const VIRTUAL_REGISTERS: [VMRegister; 17] = [
+    VMRegister::Rax,
+    VMRegister::Rcx,
+    VMRegister::Rdx,
+    VMRegister::Rbx,
+    VMRegister::Rsp,
+    VMRegister::Rbp,
+    VMRegister::Rsi,
+    VMRegister::Rdi,
+    VMRegister::R8,
+    VMRegister::R9,
+    VMRegister::R10,
+    VMRegister::R11,
+    VMRegister::R12,
+    VMRegister::R13,
+    VMRegister::R14,
+    VMRegister::R15,
+    VMRegister::Flags,
 ];
 
-pub const VIRTUAL_VECTORS: [VMVec; 16] = [
-    VMVec::Ymm0,
-    VMVec::Ymm1,
-    VMVec::Ymm2,
-    VMVec::Ymm3,
-    VMVec::Ymm4,
-    VMVec::Ymm5,
-    VMVec::Ymm6,
-    VMVec::Ymm7,
-    VMVec::Ymm8,
-    VMVec::Ymm9,
-    VMVec::Ymm10,
-    VMVec::Ymm11,
-    VMVec::Ymm12,
-    VMVec::Ymm13,
-    VMVec::Ymm14,
-    VMVec::Ymm15,
+pub const VIRTUAL_VECTORS: [VMVector; 16] = [
+    VMVector::Ymm0,
+    VMVector::Ymm1,
+    VMVector::Ymm2,
+    VMVector::Ymm3,
+    VMVector::Ymm4,
+    VMVector::Ymm5,
+    VMVector::Ymm6,
+    VMVector::Ymm7,
+    VMVector::Ymm8,
+    VMVector::Ymm9,
+    VMVector::Ymm10,
+    VMVector::Ymm11,
+    VMVector::Ymm12,
+    VMVector::Ymm13,
+    VMVector::Ymm14,
+    VMVector::Ymm15,
 ];
 
 pub const NATIVE_REGISTERS: &[Register] = &[
@@ -70,34 +70,34 @@ pub fn baseline() -> State {
     let mut state = State::default();
 
     for register in [
-        VMReg::Rax,
-        VMReg::Rcx,
-        VMReg::Rdx,
-        VMReg::Rbx,
-        VMReg::Rbp,
-        VMReg::Rsi,
-        VMReg::Rdi,
-        VMReg::R8,
-        VMReg::R9,
-        VMReg::R10,
-        VMReg::R11,
-        VMReg::R12,
-        VMReg::R13,
-        VMReg::R14,
-        VMReg::R15,
-        VMReg::Flags,
+        VMRegister::Rax,
+        VMRegister::Rcx,
+        VMRegister::Rdx,
+        VMRegister::Rbx,
+        VMRegister::Rbp,
+        VMRegister::Rsi,
+        VMRegister::Rdi,
+        VMRegister::R8,
+        VMRegister::R9,
+        VMRegister::R10,
+        VMRegister::R11,
+        VMRegister::R12,
+        VMRegister::R13,
+        VMRegister::R14,
+        VMRegister::R15,
+        VMRegister::Flags,
     ] {
         state.registers.insert(register, 0);
     }
 
-    for &vector in VMVec::VARIANTS {
+    for &vector in VMVector::VARIANTS {
         state.vectors.insert(vector, [0u128; 2]);
     }
 
     state
 }
 
-pub fn vector(mut state: State, register: VMVec, bytes: [u128; 2]) -> State {
+pub fn vector(mut state: State, register: VMVector, bytes: [u128; 2]) -> State {
     state.vectors.insert(register, bytes);
     state
 }

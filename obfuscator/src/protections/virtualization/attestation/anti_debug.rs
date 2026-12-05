@@ -1,7 +1,7 @@
 use crate::engine::Engine;
 use crate::protections::virtualization::attestation::*;
 use runtime::runtime::ImportDef;
-use runtime::vm::bytecode::{VMReg, VMSeg, VMWidth};
+use runtime::vm::bytecode::{VMRegister, VMSegment, VMWidth};
 use runtime::vm::encoders::Encode;
 
 const NT_QUERY_INFORMATION_PROCESS_PROLOGUE: [u8; 3] = [0x4C, 0x8B, 0xD1];
@@ -26,7 +26,7 @@ pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>>
 
     instructions.extend(reserve(0x30));
 
-    instructions.extend(set_register(VMReg::Vp0, 0));
+    instructions.extend(set_register(VMRegister::Vp0, 0));
 
     instructions.extend(query_kd_debugger_enabled(engine, expected));
     instructions.extend(query_process_debug_object_handle(engine, expected));
@@ -42,16 +42,16 @@ fn query_kd_debugger_enabled(engine: &mut Engine, expected: &mut u64) -> Vec<Box
     let mut b = Vec::new();
 
     b.extend(load_memory(
-        VMReg::None,
-        VMReg::None,
+        VMRegister::None,
+        VMRegister::None,
         1,
         KUSER_SHARED_DATA + KD_DEBUGGER_ENABLED_OFFSET,
-        VMSeg::None,
+        VMSegment::None,
         VMWidth::Lower8,
     ));
     b.extend(accumulate_immediate(
         engine,
-        VMReg::Vp0,
+        VMRegister::Vp0,
         None,
         0,
         &mut *expected,
@@ -60,34 +60,37 @@ fn query_kd_debugger_enabled(engine: &mut Engine, expected: &mut u64) -> Vec<Box
     b.extend(import(engine, ImportDef::NtQuerySystemInformation));
     b.extend(accumulate_prologue(
         engine,
-        VMReg::Vp0,
-        VMReg::Rax,
+        VMRegister::Vp0,
+        VMRegister::Rax,
         &NT_QUERY_INFORMATION_PROCESS_PROLOGUE,
         expected,
     ));
     // SystemInformationClass -> RCX
-    b.extend(set_register(VMReg::Rcx, SYSTEM_KERNEL_DEBUGGER_INFORMATION));
+    b.extend(set_register(
+        VMRegister::Rcx,
+        SYSTEM_KERNEL_DEBUGGER_INFORMATION,
+    ));
     // ALLOCATE SystemKernelDebuggerInformation
     b.extend(compute_memory(
-        VMReg::Rsp,
-        VMReg::None,
+        VMRegister::Rsp,
+        VMRegister::None,
         1,
         0x20,
-        VMSeg::None,
+        VMSegment::None,
     ));
     // SystemInformation -> RDX
-    b.extend(store_register(VMReg::Rdx));
+    b.extend(store_register(VMRegister::Rdx));
     // SystemInformationLength -> R8
-    b.extend(set_register(VMReg::R8, 0x2));
+    b.extend(set_register(VMRegister::R8, 0x2));
     // ReturnLength -> R9
-    b.extend(set_register(VMReg::R9, 0));
+    b.extend(set_register(VMRegister::R9, 0));
     // NtQuerySystemInformation
-    b.extend(invoke(engine, VMReg::Rax));
+    b.extend(invoke(engine, VMRegister::Rax));
 
     b.extend(accumulate_immediate(
         engine,
-        VMReg::Vp0,
-        Some(VMReg::Rax),
+        VMRegister::Vp0,
+        Some(VMRegister::Rax),
         STATUS_SUCCESS,
         expected,
     ));
@@ -95,8 +98,8 @@ fn query_kd_debugger_enabled(engine: &mut Engine, expected: &mut u64) -> Vec<Box
     // KernelDebuggerEnabled + KernelDebuggerNotPresent
     b.extend(accumulate_memory(
         engine,
-        VMReg::Vp0,
-        VMReg::Rsp,
+        VMRegister::Vp0,
+        VMRegister::Rsp,
         0x20,
         VMWidth::Lower16,
         0x0100,
@@ -115,36 +118,42 @@ fn query_process_debug_object_handle(
     b.extend(import(engine, ImportDef::NtQueryInformationProcess));
     b.extend(accumulate_prologue(
         engine,
-        VMReg::Vp0,
-        VMReg::Rax,
+        VMRegister::Vp0,
+        VMRegister::Rax,
         &NT_QUERY_INFORMATION_PROCESS_PROLOGUE,
         expected,
     ));
     // ProcessHandle -> RCX
-    b.extend(set_register(VMReg::Rcx, NT_CURRENT_PROCESS as u64));
+    b.extend(set_register(VMRegister::Rcx, NT_CURRENT_PROCESS as u64));
     // ProcessInformationClass -> RDX
-    b.extend(set_register(VMReg::Rdx, PROCESS_DEBUG_OBJECT_HANDLE));
+    b.extend(set_register(VMRegister::Rdx, PROCESS_DEBUG_OBJECT_HANDLE));
     // ALLOCATE ProcessDebugObjectHandle
     b.extend(compute_memory(
-        VMReg::Rsp,
-        VMReg::None,
+        VMRegister::Rsp,
+        VMRegister::None,
         1,
         0x28,
-        VMSeg::None,
+        VMSegment::None,
     ));
     // ProcessInformation -> R8
-    b.extend(store_register(VMReg::R8));
+    b.extend(store_register(VMRegister::R8));
     // ProcessInformationLength -> R9
-    b.extend(set_register(VMReg::R9, 8));
+    b.extend(set_register(VMRegister::R9, 8));
     // ReturnLength -> [RSP + ...]
-    b.extend(store_immediate(VMReg::Rsp, VMReg::None, 1, 0x20, 0));
+    b.extend(store_immediate(
+        VMRegister::Rsp,
+        VMRegister::None,
+        1,
+        0x20,
+        0,
+    ));
     // NtQueryInformationProcess
-    b.extend(invoke(engine, VMReg::Rax));
+    b.extend(invoke(engine, VMRegister::Rax));
 
     b.extend(accumulate_immediate(
         engine,
-        VMReg::Vp0,
-        Some(VMReg::Rax),
+        VMRegister::Vp0,
+        Some(VMRegister::Rax),
         STATUS_PORT_NOT_SET,
         expected,
     ));
@@ -152,8 +161,8 @@ fn query_process_debug_object_handle(
     // ProcessDebugObjectHandle
     b.extend(accumulate_memory(
         engine,
-        VMReg::Vp0,
-        VMReg::Rsp,
+        VMRegister::Vp0,
+        VMRegister::Rsp,
         0x28,
         VMWidth::Lower64,
         0,
@@ -169,26 +178,26 @@ fn set_hide_from_debugger(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dy
     b.extend(import(engine, ImportDef::NtSetInformationThread));
     b.extend(accumulate_prologue(
         engine,
-        VMReg::Vp0,
-        VMReg::Rax,
+        VMRegister::Vp0,
+        VMRegister::Rax,
         &NT_SET_INFORMATION_THREAD_PROLOGUE,
         expected,
     ));
     // ThreadHandle -> RCX
-    b.extend(set_register(VMReg::Rcx, NT_CURRENT_THREAD as u64));
+    b.extend(set_register(VMRegister::Rcx, NT_CURRENT_THREAD as u64));
     // ThreadInformationClass -> RDX
-    b.extend(set_register(VMReg::Rdx, THREAD_HIDE_FROM_DEBUGGER));
+    b.extend(set_register(VMRegister::Rdx, THREAD_HIDE_FROM_DEBUGGER));
     // ThreadInformation -> R8
-    b.extend(set_register(VMReg::R8, 0));
+    b.extend(set_register(VMRegister::R8, 0));
     // ThreadInformationLength -> R9
-    b.extend(set_register(VMReg::R9, 0));
+    b.extend(set_register(VMRegister::R9, 0));
     // NtSetInformationThread
-    b.extend(invoke(engine, VMReg::Rax));
+    b.extend(invoke(engine, VMRegister::Rax));
 
     b.extend(accumulate_immediate(
         engine,
-        VMReg::Vp0,
-        Some(VMReg::Rax),
+        VMRegister::Vp0,
+        Some(VMRegister::Rax),
         STATUS_SUCCESS,
         expected,
     ));
@@ -202,37 +211,43 @@ fn query_hide_from_debbuger(engine: &mut Engine, expected: &mut u64) -> Vec<Box<
     b.extend(import(engine, ImportDef::NtQueryInformationThread));
     b.extend(accumulate_prologue(
         engine,
-        VMReg::Vp0,
-        VMReg::Rax,
+        VMRegister::Vp0,
+        VMRegister::Rax,
         &NT_QUERY_INFORMATION_THREAD_PROLOGUE,
         expected,
     ));
 
     // ThreadHandle -> RCX
-    b.extend(set_register(VMReg::Rcx, NT_CURRENT_THREAD as u64));
+    b.extend(set_register(VMRegister::Rcx, NT_CURRENT_THREAD as u64));
     // ThreadInformationClass -> RDX
-    b.extend(set_register(VMReg::Rdx, THREAD_HIDE_FROM_DEBUGGER));
+    b.extend(set_register(VMRegister::Rdx, THREAD_HIDE_FROM_DEBUGGER));
     // ALLOCATE ThreadHideFromDebugger
     b.extend(compute_memory(
-        VMReg::Rsp,
-        VMReg::None,
+        VMRegister::Rsp,
+        VMRegister::None,
         1,
         0x28,
-        VMSeg::None,
+        VMSegment::None,
     ));
     // ThreadInformation -> R8
-    b.extend(store_register(VMReg::R8));
+    b.extend(store_register(VMRegister::R8));
     // ThreadInformationLength -> R9
-    b.extend(set_register(VMReg::R9, 1));
+    b.extend(set_register(VMRegister::R9, 1));
     // ReturnLength -> [RSP + ...]
-    b.extend(store_immediate(VMReg::Rsp, VMReg::None, 1, 0x20, 0));
+    b.extend(store_immediate(
+        VMRegister::Rsp,
+        VMRegister::None,
+        1,
+        0x20,
+        0,
+    ));
     // NtQueryInformationThread
-    b.extend(invoke(engine, VMReg::Rax));
+    b.extend(invoke(engine, VMRegister::Rax));
 
     b.extend(accumulate_immediate(
         engine,
-        VMReg::Vp0,
-        Some(VMReg::Rax),
+        VMRegister::Vp0,
+        Some(VMRegister::Rax),
         STATUS_SUCCESS,
         expected,
     ));
@@ -240,8 +255,8 @@ fn query_hide_from_debbuger(engine: &mut Engine, expected: &mut u64) -> Vec<Box<
     // ThreadHideFromDebugger
     b.extend(accumulate_byte(
         engine,
-        VMReg::Vp0,
-        VMReg::Rsp,
+        VMRegister::Vp0,
+        VMRegister::Rsp,
         0x28,
         1,
         expected,

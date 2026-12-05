@@ -7,7 +7,7 @@ use crate::{
     mapper::Mappable,
     runtime::{DataDef, FnDef, ImportDef, Runtime, StringDef},
     vm::{
-        bytecode::{VMCode, VMReg},
+        bytecode::{VMCode, VMRegister},
         handlers,
         utils::{bytecode, lock, register},
     },
@@ -48,11 +48,11 @@ pub fn build(rt: &mut Runtime) {
     {
         // Initialize block pointer and block length:
         // mov r13, [r12 + ...]
-        register::load(rt, r12, r13, VMReg::BPointer);
+        register::load(rt, r12, r13, VMRegister::BPointer);
         // eax = length
         bytecode::read_dword(rt, r13, eax);
         // mov [r12 + ...], rax
-        register::store(rt, r12, VMReg::BLength, rax);
+        register::store(rt, r12, VMRegister::BLength, rax);
 
         // Store the end of the block:
         // lea r14, [r13 + rax]
@@ -60,7 +60,7 @@ pub fn build(rt: &mut Runtime) {
 
         // Check if this is a fresh execution:
         // cmp [r12 + ...], 0x0
-        register::cmp_with_native(rt, r12, VMReg::BResume, 0x0);
+        register::cmp_with_native(rt, r12, VMRegister::BResume, 0x0);
         // je ...
         rt.asm.je(decrypt_block).unwrap();
     }
@@ -68,12 +68,12 @@ pub fn build(rt: &mut Runtime) {
     rt.asm.set_label(&mut resume_block).unwrap();
     {
         // mov r13, [r12 + ...]
-        register::load(rt, r12, r13, VMReg::BResume);
+        register::load(rt, r12, r13, VMRegister::BResume);
 
         // mov [r12 + ...], 0x0
-        register::store(rt, r12, VMReg::NBranch, 0x0);
+        register::store(rt, r12, VMRegister::NBranch, 0x0);
         // mov [r12 + ...], 0x0
-        register::store(rt, r12, VMReg::BResume, 0x0);
+        register::store(rt, r12, VMRegister::BResume, 0x0);
 
         // jmp ...
         rt.asm.jmp(execute_loop).unwrap();
@@ -143,16 +143,16 @@ pub fn build(rt: &mut Runtime) {
     rt.asm.set_label(&mut start_block).unwrap();
     {
         // mov [r12 + ...], 0x0
-        register::store(rt, r12, VMReg::NBranch, 0x0);
+        register::store(rt, r12, VMRegister::NBranch, 0x0);
 
         // mov rax, r15
         rt.asm.mov(rax, r15).unwrap();
         // mov [r12 + ...], rax
-        register::store(rt, r12, VMReg::VImmAdd, rax);
+        register::store(rt, r12, VMRegister::VImmAdd, rax);
         // or rax, 0x1
         rt.asm.or(rax, 0x1).unwrap();
         // mov [r12 + ...], rax
-        register::store(rt, r12, VMReg::VImmMul, rax);
+        register::store(rt, r12, VMRegister::VImmMul, rax);
     }
 
     rt.asm.set_label(&mut execute_loop).unwrap();
@@ -163,7 +163,7 @@ pub fn build(rt: &mut Runtime) {
         rt.asm.je(check_loop).unwrap();
 
         // cmp [r12 + ...], 0x0
-        register::cmp_with_native(rt, r12, VMReg::NBranch, 0x0);
+        register::cmp_with_native(rt, r12, VMRegister::NBranch, 0x0);
         // jne ...
         rt.asm.jne(check_suspend).unwrap();
 
@@ -225,25 +225,25 @@ pub fn build(rt: &mut Runtime) {
     {
         // Skip if the native branch is zero:
         // cmp [r12 + ...], 0x0
-        register::cmp_with_native(rt, r12, VMReg::NBranch, 0x0);
+        register::cmp_with_native(rt, r12, VMRegister::NBranch, 0x0);
         // je ...
         rt.asm.je(check_exit).unwrap();
 
         // Skip if the native entry is not equal to the native branch:
         // mov rax, [r12 + ...]
-        register::load(rt, r12, rax, VMReg::NEntry);
+        register::load(rt, r12, rax, VMRegister::NEntry);
         // cmp [r12 + ...],
-        register::cmp_with_native(rt, r12, VMReg::NBranch, rax);
+        register::cmp_with_native(rt, r12, VMRegister::NBranch, rax);
         // jne ...
         rt.asm.jne(check_exit).unwrap();
 
         // Native branch points to the native entry so re-execute the block:
         // mov r13, [...]
-        register::load(rt, r12, r13, VMReg::BPointer);
+        register::load(rt, r12, r13, VMRegister::BPointer);
         // eax = length
         bytecode::read_dword(rt, r13, eax);
         // mov [r12 + ...], rax
-        register::store(rt, r12, VMReg::BLength, rax);
+        register::store(rt, r12, VMRegister::BLength, rax);
         // jmp ...
         rt.asm.jmp(start_block).unwrap();
     }
@@ -256,7 +256,7 @@ pub fn build(rt: &mut Runtime) {
         rt.asm.je(check_exit).unwrap();
 
         // mov [r12 + ...], r13
-        register::store(rt, r12, VMReg::BResume, r13);
+        register::store(rt, r12, VMRegister::BResume, r13);
         // jmp ...
         rt.asm.jmp(epilogue).unwrap();
     }
@@ -277,9 +277,9 @@ pub fn build(rt: &mut Runtime) {
 
         // Compute the address where execution will continue:
         // mov rax, [r12 + ...]
-        register::load(rt, r12, rax, VMReg::NExit);
+        register::load(rt, r12, rax, VMRegister::NExit);
         // mov rcx, [r12 + ...]
-        register::load(rt, r12, rcx, VMReg::NBranch);
+        register::load(rt, r12, rcx, VMRegister::NBranch);
         // test rcx, rcx
         rt.asm.test(rcx, rcx).unwrap();
         // cmovnz rax, rcx
@@ -336,7 +336,7 @@ pub fn build(rt: &mut Runtime) {
             // call ...
             rt.asm.call(rt.function_labels[&FnDef::VmLookup]).unwrap();
             // mov [r12 + ...], rax
-            register::store(rt, r12, VMReg::BPointer, rax);
+            register::store(rt, r12, VMRegister::BPointer, rax);
 
             // jmp ...
             rt.asm.jmp(setup_block).unwrap();

@@ -1,5 +1,5 @@
 use crate::runtime::Runtime;
-use crate::vm::bytecode::{VMCode, VMReg};
+use crate::vm::bytecode::{VMCode, VMRegister};
 use crate::vm::encoders::{Effect, Encode};
 use std::any::Any;
 use std::fmt::{Debug, Formatter, Result};
@@ -39,11 +39,11 @@ impl Encode for Push {
     }
 
     fn reads(&self) -> Vec<Effect> {
-        vec![Effect::Register(VMReg::Rsp)]
+        vec![Effect::Register(VMRegister::Rsp)]
     }
 
     fn writes(&self) -> Vec<Effect> {
-        vec![Effect::Memory, Effect::Register(VMReg::Rsp)]
+        vec![Effect::Memory, Effect::Register(VMRegister::Rsp)]
     }
 
     fn consumes(&self) -> i32 {

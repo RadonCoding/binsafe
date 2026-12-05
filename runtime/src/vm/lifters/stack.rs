@@ -1,6 +1,6 @@
 use iced_x86::{Instruction, Mnemonic, OpKind};
 
-use crate::vm::bytecode::{VMMem, VMReg, VMWidth};
+use crate::vm::bytecode::{VMMemory, VMRegister, VMWidth};
 use crate::vm::encoders::{
     load_address::LoadAddress, load_immediate::LoadImmediate, load_memory::LoadMemory,
     load_register::LoadRegister, pop::Pop, push::Push, store_memory::StoreMemory,
@@ -21,7 +21,7 @@ fn push(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
 
     match instruction.op0_kind() {
         OpKind::Register => {
-            let source_register = VMReg::from(instruction.op0_register());
+            let source_register = VMRegister::from(instruction.op0_register());
 
             operations.push(Box::new(LoadRegister {
                 width: VMWidth::Lower64,
@@ -30,7 +30,7 @@ fn push(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
         }
         OpKind::Memory => {
             operations.push(Box::new(LoadAddress {
-                source: VMMem::from(instruction),
+                source: VMMemory::from(instruction),
             }));
             operations.push(Box::new(LoadMemory {
                 width: VMWidth::Lower64,
@@ -60,7 +60,7 @@ fn pop(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
 
     match instruction.op0_kind() {
         OpKind::Register => {
-            let destination_register = VMReg::from(instruction.op0_register());
+            let destination_register = VMRegister::from(instruction.op0_register());
 
             operations.push(Box::new(StoreRegister {
                 width: VMWidth::Lower64,
@@ -69,7 +69,7 @@ fn pop(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
         }
         OpKind::Memory => {
             operations.push(Box::new(LoadAddress {
-                source: VMMem::from(instruction),
+                source: VMMemory::from(instruction),
             }));
             operations.push(Box::new(StoreMemory {
                 width: VMWidth::Lower64,

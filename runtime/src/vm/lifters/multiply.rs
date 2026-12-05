@@ -1,6 +1,6 @@
 use iced_x86::{Instruction, Mnemonic};
 
-use crate::vm::bytecode::{VMReg, VMWidth};
+use crate::vm::bytecode::{VMRegister, VMWidth};
 use crate::vm::encoders::{
     discard::Discard, load_immediate::LoadImmediate, load_register::LoadRegister, mul::Mul,
     store_register::StoreRegister, Encode,
@@ -28,7 +28,7 @@ pub fn wide<O: Encode + 'static>(
 
     operations.push(Box::new(LoadRegister {
         width,
-        source: VMReg::Rax,
+        source: VMRegister::Rax,
     }));
 
     source(&mut operations, instruction, 0, width)?;
@@ -39,21 +39,21 @@ pub fn wide<O: Encode + 'static>(
         VMWidth::Lower8 | VMWidth::Higher8 => {
             operations.push(Box::new(StoreRegister {
                 width: VMWidth::Lower8,
-                destination: VMReg::Rax,
+                destination: VMRegister::Rax,
             }));
             operations.push(Box::new(StoreRegister {
                 width: VMWidth::Higher8,
-                destination: VMReg::Rax,
+                destination: VMRegister::Rax,
             }));
         }
         _ => {
             operations.push(Box::new(StoreRegister {
                 width,
-                destination: VMReg::Rax,
+                destination: VMRegister::Rax,
             }));
             operations.push(Box::new(StoreRegister {
                 width,
-                destination: VMReg::Rdx,
+                destination: VMRegister::Rdx,
             }));
         }
     }
@@ -65,7 +65,7 @@ pub fn narrow(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     let mut operations = Vec::<Box<dyn Encode>>::new();
 
     let destination_width = VMWidth::from(instruction.op0_register());
-    let destination_register = VMReg::from(instruction.op0_register());
+    let destination_register = VMRegister::from(instruction.op0_register());
 
     match instruction.op_count() {
         2 => {

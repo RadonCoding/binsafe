@@ -7,7 +7,7 @@ use logger::info;
 use runtime::{
     runtime::{DataDef, FnDef, ImportDef},
     vm::{
-        bytecode::{VMReg, VMSeg, VMWidth},
+        bytecode::{VMRegister, VMSegment, VMWidth},
         encoders::{store_memory::StoreMemory, Encode},
     },
 };
@@ -219,17 +219,17 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
 
     instructions.extend(import(engine, ImportDef::VirtualAlloc));
     // lpAddress -> RCX
-    instructions.extend(set_register(VMReg::Rcx, 0));
+    instructions.extend(set_register(VMRegister::Rcx, 0));
     // dwSize -> RDX
-    instructions.extend(set_register(VMReg::Rdx, image.size));
+    instructions.extend(set_register(VMRegister::Rdx, image.size));
     // flAllocationType -> R8
-    instructions.extend(set_register(VMReg::R8, MEM_COMMIT | MEM_RESERVE));
+    instructions.extend(set_register(VMRegister::R8, MEM_COMMIT | MEM_RESERVE));
     // flProtect -> R9
-    instructions.extend(set_register(VMReg::R9, PAGE_READWRITE));
+    instructions.extend(set_register(VMRegister::R9, PAGE_READWRITE));
     // VirtualAlloc
-    instructions.extend(invoke(engine, VMReg::Rax));
-    instructions.extend(load_register(VMReg::Rax));
-    instructions.extend(store_register(VMReg::R13));
+    instructions.extend(invoke(engine, VMRegister::Rax));
+    instructions.extend(load_register(VMRegister::Rax));
+    instructions.extend(store_register(VMRegister::R13));
 
     // Copy headers:
     let header = engine
@@ -237,31 +237,31 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
         .lookup(engine.rt.data_labels[&DataDef::VmLoaderHeader]) as i32;
 
     instructions.extend(compute_memory(
-        VMReg::VImage,
-        VMReg::None,
+        VMRegister::VImage,
+        VMRegister::None,
         1,
         header,
-        VMSeg::None,
+        VMSegment::None,
     ));
-    instructions.extend(store_register(VMReg::Rdx));
-    instructions.extend(load_register(VMReg::R13));
-    instructions.extend(store_register(VMReg::R8));
+    instructions.extend(store_register(VMRegister::Rdx));
+    instructions.extend(load_register(VMRegister::R13));
+    instructions.extend(store_register(VMRegister::R8));
     instructions.extend(foreach(
         engine,
-        VMReg::Rax,
+        VMRegister::Rax,
         Bound::Immediate(image.header.len()),
         8,
         |_| {
             let mut body = Vec::<Box<dyn Encode>>::new();
             body.extend(load_memory(
-                VMReg::Rdx,
-                VMReg::Rax,
+                VMRegister::Rdx,
+                VMRegister::Rax,
                 1,
                 0,
-                VMSeg::None,
+                VMSegment::None,
                 VMWidth::Lower64,
             ));
-            body.extend(compute_memory(VMReg::R8, VMReg::Rax, 1, 0, VMSeg::None));
+            body.extend(compute_memory(VMRegister::R8, VMRegister::Rax, 1, 0, VMSegment::None));
             body.push(Box::new(StoreMemory {
                 width: VMWidth::Lower64,
             }));
@@ -281,81 +281,81 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
 
         instructions.extend(import(engine, ImportDef::RtlDecompressBuffer));
         // CompressionFormat -> RCX
-        instructions.extend(set_register(VMReg::Rcx, COMPRESSION_FORMAT_LZNT1));
+        instructions.extend(set_register(VMRegister::Rcx, COMPRESSION_FORMAT_LZNT1));
         // UncompressedBuffer -> RDX
         instructions.extend(compute_memory(
-            VMReg::R13,
-            VMReg::None,
+            VMRegister::R13,
+            VMRegister::None,
             1,
             section.rva as i32,
-            VMSeg::None,
+            VMSegment::None,
         ));
-        instructions.extend(store_register(VMReg::Rdx));
+        instructions.extend(store_register(VMRegister::Rdx));
         // UncompressedBufferSize -> R8
-        instructions.extend(set_register(VMReg::R8, section.size as u64));
+        instructions.extend(set_register(VMRegister::R8, section.size as u64));
         // CompressedBuffer -> R9
         instructions.extend(compute_memory(
-            VMReg::VImage,
-            VMReg::None,
+            VMRegister::VImage,
+            VMRegister::None,
             1,
             blob + section.offset as i32,
-            VMSeg::None,
+            VMSegment::None,
         ));
-        instructions.extend(store_register(VMReg::R9));
+        instructions.extend(store_register(VMRegister::R9));
         // CompressedBufferSize -> [RSP + ...]
         instructions.extend(store_immediate(
-            VMReg::Rsp,
-            VMReg::None,
+            VMRegister::Rsp,
+            VMRegister::None,
             1,
             0x20,
             section.packed as u64,
         ));
         // FinalUncompressedSize -> [RSP + ...]
         instructions.extend(compute_memory(
-            VMReg::Rsp,
-            VMReg::None,
+            VMRegister::Rsp,
+            VMRegister::None,
             1,
             0x30,
-            VMSeg::None,
+            VMSegment::None,
         ));
         instructions.extend(compute_memory(
-            VMReg::Rsp,
-            VMReg::None,
+            VMRegister::Rsp,
+            VMRegister::None,
             1,
             0x28,
-            VMSeg::None,
+            VMSegment::None,
         ));
         instructions.push(Box::new(StoreMemory {
             width: VMWidth::Lower64,
         }));
         // RtlDecompressBuffer
-        instructions.extend(invoke(engine, VMReg::Rax));
+        instructions.extend(invoke(engine, VMRegister::Rax));
     }
 
     // Compute relocation delta:
-    instructions.extend(load_register(VMReg::R13));
+    instructions.extend(load_register(VMRegister::R13));
     instructions.extend(immediate(image.base));
     instructions.extend(sub(None, None));
-    instructions.extend(store_register(VMReg::Rcx));
+    instructions.extend(store_register(VMRegister::Rcx));
 
     // Apply relocations:
     for &rva in &image.relocations {
         instructions.extend(load_memory(
-            VMReg::R13,
-            VMReg::None,
+            VMRegister::R13,
+            VMRegister::None,
             1,
             rva as i32,
-            VMSeg::None,
+            VMSegment::None,
             VMWidth::Lower64,
         ));
-        instructions.extend(load_register(VMReg::Rcx));
+        instructions.extend(load_register(VMRegister::Rcx));
         instructions.extend(add(None, None));
         instructions.extend(compute_memory(
-            VMReg::R13,
-            VMReg::None,
+            VMRegister::R13,
+            VMRegister::None,
             1,
             rva as i32,
-            VMSeg::None,
+            VMSegment::None,
         ));
         instructions.push(Box::new(StoreMemory {
             width: VMWidth::Lower64,
@@ -371,49 +371,49 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
         instructions.extend(import(engine, ImportDef::LoadLibraryA));
         // lpLibFileName -> RCX
         instructions.extend(compute_memory(
-            VMReg::VImage,
-            VMReg::None,
+            VMRegister::VImage,
+            VMRegister::None,
             1,
             names + entry.module as i32,
-            VMSeg::None,
+            VMSegment::None,
         ));
-        instructions.extend(store_register(VMReg::Rcx));
+        instructions.extend(store_register(VMRegister::Rcx));
         // LoadLibraryA
-        instructions.extend(invoke(engine, VMReg::Rax));
-        instructions.extend(load_register(VMReg::Rax));
-        instructions.extend(store_register(VMReg::R14));
+        instructions.extend(invoke(engine, VMRegister::Rax));
+        instructions.extend(load_register(VMRegister::Rax));
+        instructions.extend(store_register(VMRegister::R14));
 
         instructions.extend(import(engine, ImportDef::GetProcAddress));
         // hModule -> RCX
-        instructions.extend(load_register(VMReg::R14));
-        instructions.extend(store_register(VMReg::Rcx));
+        instructions.extend(load_register(VMRegister::R14));
+        instructions.extend(store_register(VMRegister::Rcx));
 
         // lpProcName -> RDX
         match entry.symbol {
             Symbol::Name(offset) => {
                 instructions.extend(compute_memory(
-                    VMReg::VImage,
-                    VMReg::None,
+                    VMRegister::VImage,
+                    VMRegister::None,
                     1,
                     names + offset as i32,
-                    VMSeg::None,
+                    VMSegment::None,
                 ));
-                instructions.extend(store_register(VMReg::Rdx));
+                instructions.extend(store_register(VMRegister::Rdx));
             }
             Symbol::Ordinal(ordinal) => {
-                instructions.extend(set_register(VMReg::Rdx, ordinal as u64));
+                instructions.extend(set_register(VMRegister::Rdx, ordinal as u64));
             }
         }
         // GetProcAddress
-        instructions.extend(invoke(engine, VMReg::Rax));
+        instructions.extend(invoke(engine, VMRegister::Rax));
 
-        instructions.extend(load_register(VMReg::Rax));
+        instructions.extend(load_register(VMRegister::Rax));
         instructions.extend(compute_memory(
-            VMReg::R13,
-            VMReg::None,
+            VMRegister::R13,
+            VMRegister::None,
             1,
             entry.slot as i32,
-            VMSeg::None,
+            VMSegment::None,
         ));
         instructions.push(Box::new(StoreMemory {
             width: VMWidth::Lower64,
@@ -427,20 +427,20 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
         instructions.extend(import(engine, ImportDef::RtlAddFunctionTable));
         // FunctionTable -> RCX
         instructions.extend(compute_memory(
-            VMReg::R13,
-            VMReg::None,
+            VMRegister::R13,
+            VMRegister::None,
             1,
             image.exceptions_rva as i32,
-            VMSeg::None,
+            VMSegment::None,
         ));
-        instructions.extend(store_register(VMReg::Rcx));
+        instructions.extend(store_register(VMRegister::Rcx));
         // EntryCount -> RDX
-        instructions.extend(set_register(VMReg::Rdx, count));
+        instructions.extend(set_register(VMRegister::Rdx, count));
         // BaseAddress -> R8
-        instructions.extend(load_register(VMReg::R13));
-        instructions.extend(store_register(VMReg::R8));
+        instructions.extend(load_register(VMRegister::R13));
+        instructions.extend(store_register(VMRegister::R8));
         // RtlAddFunctionTable
-        instructions.extend(invoke(engine, VMReg::Rax));
+        instructions.extend(invoke(engine, VMRegister::Rax));
     }
 
     // Restore page protections:
@@ -450,50 +450,50 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
         instructions.extend(import(engine, ImportDef::VirtualProtect));
         // lpAddress -> RCX
         instructions.extend(compute_memory(
-            VMReg::R13,
-            VMReg::None,
+            VMRegister::R13,
+            VMRegister::None,
             1,
             section.rva as i32,
-            VMSeg::None,
+            VMSegment::None,
         ));
-        instructions.extend(store_register(VMReg::Rcx));
+        instructions.extend(store_register(VMRegister::Rcx));
         // dwSize -> RDX
-        instructions.extend(set_register(VMReg::Rdx, size as u64));
+        instructions.extend(set_register(VMRegister::Rdx, size as u64));
         // flNewProtect -> R8
-        instructions.extend(set_register(VMReg::R8, protection(section.characteristics)));
+        instructions.extend(set_register(VMRegister::R8, protection(section.characteristics)));
         // ALLOCATE lpflOldProtect
         instructions.extend(compute_memory(
-            VMReg::Rsp,
-            VMReg::None,
+            VMRegister::Rsp,
+            VMRegister::None,
             1,
             0x20,
-            VMSeg::None,
+            VMSegment::None,
         ));
         // ALLOCATE lpflOldProtect -> R9
-        instructions.extend(store_register(VMReg::R9));
+        instructions.extend(store_register(VMRegister::R9));
         // VirtualProtect
-        instructions.extend(invoke(engine, VMReg::Rax));
+        instructions.extend(invoke(engine, VMRegister::Rax));
     }
 
     instructions.extend(release(0x40));
 
     // Publish mapped base to the PEB:
     instructions.extend(load_memory(
-        VMReg::None,
-        VMReg::None,
+        VMRegister::None,
+        VMRegister::None,
         1,
         0x60,
-        VMSeg::Gs,
+        VMSegment::Gs,
         VMWidth::Lower64,
     ));
-    instructions.extend(store_register(VMReg::Rax));
-    instructions.extend(load_register(VMReg::R13));
+    instructions.extend(store_register(VMRegister::Rax));
+    instructions.extend(load_register(VMRegister::R13));
     instructions.extend(compute_memory(
-        VMReg::Rax,
-        VMReg::None,
+        VMRegister::Rax,
+        VMRegister::None,
         1,
         0x10,
-        VMSeg::None,
+        VMSegment::None,
     ));
     instructions.push(Box::new(StoreMemory {
         width: VMWidth::Lower64,
@@ -501,13 +501,13 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
 
     // Compute original entry point:
     instructions.extend(compute_memory(
-        VMReg::R13,
-        VMReg::None,
+        VMRegister::R13,
+        VMRegister::None,
         1,
         image.entrypoint as i32,
-        VMSeg::None,
+        VMSegment::None,
     ));
-    instructions.extend(store_register(VMReg::Vg0));
+    instructions.extend(store_register(VMRegister::Vg0));
 
     instructions
 }

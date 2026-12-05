@@ -1,11 +1,11 @@
 use crate::runtime::Runtime;
-use crate::vm::bytecode::{VMCode, VMMem, VMReg};
+use crate::vm::bytecode::{VMCode, VMMemory, VMRegister};
 use crate::vm::encoders::{Effect, Encode};
 use std::any::Any;
 
 #[derive(Debug)]
 pub struct LoadAddress {
-    pub source: VMMem,
+    pub source: VMMemory,
 }
 
 impl Encode for LoadAddress {
@@ -29,8 +29,8 @@ impl Encode for LoadAddress {
         vec![
             Effect::Register(self.source.base),
             Effect::Register(self.source.index),
-            Effect::Register(VMReg::VImmAdd),
-            Effect::Register(VMReg::VImmMul),
+            Effect::Register(VMRegister::VImmAdd),
+            Effect::Register(VMRegister::VImmMul),
         ]
     }
 

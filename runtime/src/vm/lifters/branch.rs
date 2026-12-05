@@ -1,6 +1,6 @@
 use iced_x86::{Code, Instruction, OpKind};
 
-use crate::vm::bytecode::{Flag, VMCondition, VMLogic, VMMem, VMReg, VMSeg, VMWidth};
+use crate::vm::bytecode::{Flag, VMCondition, VMLogic, VMMemory, VMRegister, VMSegment, VMWidth};
 use crate::vm::encoders::back::Back;
 use crate::vm::encoders::load_address::LoadAddress;
 use crate::vm::encoders::load_immediate::LoadImmediate;
@@ -15,7 +15,7 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
     match code {
         Code::Jmp_rm64 => match instruction.op0_kind() {
             OpKind::Register => {
-                let source_register = VMReg::from(instruction.op0_register());
+                let source_register = VMRegister::from(instruction.op0_register());
                 Some(vec![
                     Box::new(LoadRegister {
                         width: VMWidth::Lower64,
@@ -26,7 +26,7 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
             }
             OpKind::Memory => Some(vec![
                 Box::new(LoadAddress {
-                    source: VMMem::from(instruction),
+                    source: VMMemory::from(instruction),
                 }),
                 Box::new(LoadMemory {
                     width: VMWidth::Lower64,
@@ -41,12 +41,12 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
 
             Some(vec![
                 Box::new(LoadAddress {
-                    source: VMMem {
-                        base: VMReg::VImage,
-                        index: VMReg::None,
+                    source: VMMemory {
+                        base: VMRegister::VImage,
+                        index: VMRegister::None,
                         scale: 1,
                         displacement,
-                        segment: VMSeg::None,
+                        segment: VMSegment::None,
                     },
                 }),
                 Box::new(Branch::jump(mapper)),
@@ -58,12 +58,12 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
 
             Some(vec![
                 Box::new(LoadAddress {
-                    source: VMMem {
-                        base: VMReg::VImage,
-                        index: VMReg::None,
+                    source: VMMemory {
+                        base: VMRegister::VImage,
+                        index: VMRegister::None,
                         scale: 1,
                         displacement,
-                        segment: VMSeg::None,
+                        segment: VMSegment::None,
                     },
                 }),
                 Box::new(Branch::call(mapper)),
@@ -94,7 +94,7 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
 
         Code::Call_rm64 => match instruction.op0_kind() {
             OpKind::Register => {
-                let source_register = VMReg::from(instruction.op0_register());
+                let source_register = VMRegister::from(instruction.op0_register());
                 Some(vec![
                     Box::new(LoadRegister {
                         width: VMWidth::Lower64,
@@ -105,7 +105,7 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
             }
             OpKind::Memory => Some(vec![
                 Box::new(LoadAddress {
-                    source: VMMem::from(instruction),
+                    source: VMMemory::from(instruction),
                 }),
                 Box::new(LoadMemory {
                     width: VMWidth::Lower64,
@@ -206,12 +206,12 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
 
             Some(vec![
                 Box::new(LoadAddress {
-                    source: VMMem {
-                        base: VMReg::VImage,
-                        index: VMReg::None,
+                    source: VMMemory {
+                        base: VMRegister::VImage,
+                        index: VMRegister::None,
                         scale: 1,
                         displacement,
-                        segment: VMSeg::None,
+                        segment: VMSegment::None,
                     },
                 }),
                 Box::new(Branch { logic, conditions }),

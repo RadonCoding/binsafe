@@ -1,12 +1,12 @@
 use crate::runtime::Runtime;
-use crate::vm::bytecode::{VMCode, VMReg, VMWidth};
+use crate::vm::bytecode::{VMCode, VMRegister, VMWidth};
 use crate::vm::encoders::{Effect, Encode};
 use std::any::Any;
 
 #[derive(Debug)]
 pub struct LoadRegister {
     pub width: VMWidth,
-    pub source: VMReg,
+    pub source: VMRegister,
 }
 
 impl Encode for LoadRegister {

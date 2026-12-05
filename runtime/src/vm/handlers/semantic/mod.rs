@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use iced_x86::code_asm::CodeLabel;
 
-use crate::vm::bytecode::{Flag, VMReg, VMWidth};
+use crate::vm::bytecode::{Flag, VMRegister, VMWidth};
 
 mod allocator;
 pub mod builder;
@@ -11,7 +11,7 @@ mod obfuscation;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Register {
-    Fixed(VMReg),
+    Fixed(VMRegister),
     Operand,
 }
 

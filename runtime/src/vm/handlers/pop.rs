@@ -1,21 +1,21 @@
 use crate::{
     runtime::Runtime,
     vm::{
-        bytecode::{VMReg, VMWidth},
+        bytecode::{VMRegister, VMWidth},
         handlers::semantic::{self, builder, Program},
     },
 };
 
 pub fn operation() -> Program {
     builder::build(|b| {
-        let output = b.bind(b.memory(b.register(VMReg::Rsp, VMWidth::Lower64), VMWidth::Lower64));
+        let output = b.bind(b.memory(b.register(VMRegister::Rsp, VMWidth::Lower64), VMWidth::Lower64));
 
         b.outputs(vec![output], VMWidth::Lower64);
 
         b.write_register(
-            VMReg::Rsp,
+            VMRegister::Rsp,
             b.add(
-                b.register(VMReg::Rsp, VMWidth::Lower64),
+                b.register(VMRegister::Rsp, VMWidth::Lower64),
                 b.constant(8, VMWidth::Lower64),
                 VMWidth::Lower64,
             ),

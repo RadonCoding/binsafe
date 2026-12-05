@@ -1,6 +1,6 @@
 use iced_x86::{Instruction, Mnemonic};
 
-use crate::vm::bytecode::{VMReg, VMWidth};
+use crate::vm::bytecode::{VMRegister, VMWidth};
 use crate::vm::encoders::{
     div::Div, load_register::LoadRegister, store_register::StoreRegister, Encode,
 };
@@ -30,21 +30,21 @@ pub fn wide<O: Encode + 'static>(
         VMWidth::Lower8 | VMWidth::Higher8 => {
             operations.push(Box::new(LoadRegister {
                 width: VMWidth::Lower8,
-                source: VMReg::Rax,
+                source: VMRegister::Rax,
             }));
             operations.push(Box::new(LoadRegister {
                 width: VMWidth::Higher8,
-                source: VMReg::Rax,
+                source: VMRegister::Rax,
             }));
         }
         _ => {
             operations.push(Box::new(LoadRegister {
                 width,
-                source: VMReg::Rax,
+                source: VMRegister::Rax,
             }));
             operations.push(Box::new(LoadRegister {
                 width,
-                source: VMReg::Rdx,
+                source: VMRegister::Rdx,
             }));
         }
     }
@@ -55,21 +55,21 @@ pub fn wide<O: Encode + 'static>(
         VMWidth::Lower8 | VMWidth::Higher8 => {
             operations.push(Box::new(StoreRegister {
                 width: VMWidth::Lower8,
-                destination: VMReg::Rax,
+                destination: VMRegister::Rax,
             }));
             operations.push(Box::new(StoreRegister {
                 width: VMWidth::Higher8,
-                destination: VMReg::Rax,
+                destination: VMRegister::Rax,
             }));
         }
         _ => {
             operations.push(Box::new(StoreRegister {
                 width,
-                destination: VMReg::Rax,
+                destination: VMRegister::Rax,
             }));
             operations.push(Box::new(StoreRegister {
                 width,
-                destination: VMReg::Rdx,
+                destination: VMRegister::Rdx,
             }));
         }
     }

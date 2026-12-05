@@ -1,12 +1,12 @@
 use crate::runtime::Runtime;
-use crate::vm::bytecode::{VMCode, VMVec, VMWidth};
+use crate::vm::bytecode::{VMCode, VMVector, VMWidth};
 use crate::vm::encoders::{Effect, Encode};
 use std::any::Any;
 
 #[derive(Debug)]
 pub struct LoadVector {
     pub width: VMWidth,
-    pub source: VMVec,
+    pub source: VMVector,
 }
 
 impl Encode for LoadVector {

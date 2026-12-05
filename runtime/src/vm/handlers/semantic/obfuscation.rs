@@ -17,15 +17,6 @@ const PROBABILITY: f64 = 0.75;
 
 const DEPTH: u32 = 4;
 
-fn width(node: &Node) -> Option<VMWidth> {
-    match node {
-        &Node::Binary(_, _, _, width)
-        | &Node::Shift(_, _, _, width)
-        | &Node::Unary(_, _, width) => Some(width),
-        _ => None,
-    }
-}
-
 pub fn operation(operation: &Operation) -> Operation {
     let count = operation.nodes.len().max(4) as u32;
 
@@ -171,231 +162,231 @@ impl Rewriter {
     }
 
     fn expand(&mut self, node: Node) -> usize {
-        if matches!(width(&node), Some(VMWidth::Lower128 | VMWidth::Lower256)) {
-            return match node {
-                Node::Binary(operator, a, b, width) => self.expand_vector(operator, a, b, width),
-                node => self.push(node),
-            };
-        }
-
         match node {
             Node::Binary(Binary::Xor, a, b, width) => {
                 self.budget -= 1;
 
-                match self.rng.gen_range(0..4) {
-                    0 => {
-                        let or = self.binary(Binary::Or, a, b, width);
-                        let and = self.binary(Binary::And, a, b, width);
-                        self.push(Node::Binary(Binary::Sub, or, and, width))
+                if matches!(width, VMWidth::Lower128 | VMWidth::Lower256) {
+                    match self.rng.gen_range(0..2) {
+                        0 => {
+                            let and = self.binary(Binary::And, a, b, width);
+                            let or = self.binary(Binary::Or, a, b, width);
+                            self.push(Node::Binary(Binary::AndNot, and, or, width))
+                        }
+                        _ => {
+                            let left = self.binary(Binary::AndNot, b, a, width);
+                            let right = self.binary(Binary::AndNot, a, b, width);
+                            self.push(Node::Binary(Binary::Or, left, right, width))
+                        }
                     }
-                    1 => {
-                        let or = self.binary(Binary::Or, a, b, width);
-                        let and = self.binary(Binary::And, a, b, width);
-                        let not = self.not(and, width);
-                        self.push(Node::Binary(Binary::And, or, not, width))
-                    }
-                    2 => {
-                        let not_b = self.not(b, width);
-                        let left = self.binary(Binary::And, a, not_b, width);
-                        let not_a = self.not(a, width);
-                        let right = self.binary(Binary::And, not_a, b, width);
-                        self.push(Node::Binary(Binary::Or, left, right, width))
-                    }
-                    _ => {
-                        let add = self.binary(Binary::Add, a, b, width);
-                        let and = self.binary(Binary::And, a, b, width);
-                        let one = self.immediate(1, width);
-                        let shifted = self.shift(Shift::Shl, and, one, width);
-                        self.push(Node::Binary(Binary::Sub, add, shifted, width))
+                } else {
+                    match self.rng.gen_range(0..4) {
+                        0 => {
+                            let or = self.binary(Binary::Or, a, b, width);
+                            let and = self.binary(Binary::And, a, b, width);
+                            self.push(Node::Binary(Binary::Sub, or, and, width))
+                        }
+                        1 => {
+                            let or = self.binary(Binary::Or, a, b, width);
+                            let and = self.binary(Binary::And, a, b, width);
+                            let not = self.not(and, width);
+                            self.push(Node::Binary(Binary::And, or, not, width))
+                        }
+                        2 => {
+                            let not_b = self.not(b, width);
+                            let left = self.binary(Binary::And, a, not_b, width);
+                            let not_a = self.not(a, width);
+                            let right = self.binary(Binary::And, not_a, b, width);
+                            self.push(Node::Binary(Binary::Or, left, right, width))
+                        }
+                        _ => {
+                            let add = self.binary(Binary::Add, a, b, width);
+                            let and = self.binary(Binary::And, a, b, width);
+                            let one = self.immediate(1, width);
+                            let shifted = self.shift(Shift::Shl, and, one, width);
+                            self.push(Node::Binary(Binary::Sub, add, shifted, width))
+                        }
                     }
                 }
             }
             Node::Binary(Binary::Or, a, b, width) => {
                 self.budget -= 1;
 
-                match self.rng.gen_range(0..4) {
-                    0 => {
-                        let not_a = self.not(a, width);
-                        let not_b = self.not(b, width);
-                        let and = self.binary(Binary::And, not_a, not_b, width);
-                        self.push(Node::Unary(Unary::Not, and, width))
+                if matches!(width, VMWidth::Lower128 | VMWidth::Lower256) {
+                    match self.rng.gen_range(0..2) {
+                        0 => {
+                            let and = self.binary(Binary::And, a, b, width);
+                            let xor = self.binary(Binary::Xor, a, b, width);
+                            self.push(Node::Binary(Binary::Xor, and, xor, width))
+                        }
+                        _ => {
+                            let and = self.binary(Binary::AndNot, b, a, width);
+                            self.push(Node::Binary(Binary::Or, b, and, width))
+                        }
                     }
-                    1 => {
-                        let and = self.binary(Binary::And, a, b, width);
-                        let xor = self.binary(Binary::Xor, a, b, width);
-                        self.push(Node::Binary(Binary::Add, and, xor, width))
-                    }
-                    2 => {
-                        let not_a = self.not(a, width);
-                        let and = self.binary(Binary::And, b, not_a, width);
-                        self.push(Node::Binary(Binary::Add, a, and, width))
-                    }
-                    _ => {
-                        let add = self.binary(Binary::Add, a, b, width);
-                        let and = self.binary(Binary::And, a, b, width);
-                        self.push(Node::Binary(Binary::Sub, add, and, width))
+                } else {
+                    match self.rng.gen_range(0..4) {
+                        0 => {
+                            let not_a = self.not(a, width);
+                            let not_b = self.not(b, width);
+                            let and = self.binary(Binary::And, not_a, not_b, width);
+                            self.push(Node::Unary(Unary::Not, and, width))
+                        }
+                        1 => {
+                            let and = self.binary(Binary::And, a, b, width);
+                            let xor = self.binary(Binary::Xor, a, b, width);
+                            self.push(Node::Binary(Binary::Add, and, xor, width))
+                        }
+                        2 => {
+                            let not_a = self.not(a, width);
+                            let and = self.binary(Binary::And, b, not_a, width);
+                            self.push(Node::Binary(Binary::Add, a, and, width))
+                        }
+                        _ => {
+                            let add = self.binary(Binary::Add, a, b, width);
+                            let and = self.binary(Binary::And, a, b, width);
+                            self.push(Node::Binary(Binary::Sub, add, and, width))
+                        }
                     }
                 }
             }
             Node::Binary(Binary::And, a, b, width) => {
                 self.budget -= 1;
 
-                match self.rng.gen_range(0..4) {
-                    0 => {
-                        let not_a = self.not(a, width);
-                        let not_b = self.not(b, width);
-                        let or = self.binary(Binary::Or, not_a, not_b, width);
-                        self.push(Node::Unary(Unary::Not, or, width))
+                if matches!(width, VMWidth::Lower128 | VMWidth::Lower256) {
+                    match self.rng.gen_range(0..2) {
+                        0 => {
+                            let or = self.binary(Binary::Or, a, b, width);
+                            let xor = self.binary(Binary::Xor, a, b, width);
+                            self.push(Node::Binary(Binary::Xor, or, xor, width))
+                        }
+                        _ => {
+                            let and = self.binary(Binary::AndNot, a, b, width);
+                            self.push(Node::Binary(Binary::Xor, b, and, width))
+                        }
                     }
-                    1 => {
-                        let or = self.binary(Binary::Or, a, b, width);
-                        let xor = self.binary(Binary::Xor, a, b, width);
-                        self.push(Node::Binary(Binary::Sub, or, xor, width))
-                    }
-                    2 => {
-                        let not_b = self.not(b, width);
-                        let and = self.binary(Binary::And, a, not_b, width);
-                        self.push(Node::Binary(Binary::Sub, a, and, width))
-                    }
-                    _ => {
-                        let add = self.binary(Binary::Add, a, b, width);
-                        let or = self.binary(Binary::Or, a, b, width);
-                        self.push(Node::Binary(Binary::Sub, add, or, width))
+                } else {
+                    match self.rng.gen_range(0..4) {
+                        0 => {
+                            let not_a = self.not(a, width);
+                            let not_b = self.not(b, width);
+                            let or = self.binary(Binary::Or, not_a, not_b, width);
+                            self.push(Node::Unary(Unary::Not, or, width))
+                        }
+                        1 => {
+                            let or = self.binary(Binary::Or, a, b, width);
+                            let xor = self.binary(Binary::Xor, a, b, width);
+                            self.push(Node::Binary(Binary::Sub, or, xor, width))
+                        }
+                        2 => {
+                            let not_b = self.not(b, width);
+                            let and = self.binary(Binary::And, a, not_b, width);
+                            self.push(Node::Binary(Binary::Sub, a, and, width))
+                        }
+                        _ => {
+                            let add = self.binary(Binary::Add, a, b, width);
+                            let or = self.binary(Binary::Or, a, b, width);
+                            self.push(Node::Binary(Binary::Sub, add, or, width))
+                        }
                     }
                 }
             }
-            Node::Unary(Unary::Not, a, width) => {
-                self.budget -= 1;
+            Node::Binary(Binary::AndNot, a, b, width) => {
+                if matches!(width, VMWidth::Lower128 | VMWidth::Lower256) {
+                    self.budget -= 1;
 
-                match self.rng.gen_range(0..2) {
-                    0 => {
-                        let zero = self.immediate(0, width);
-                        let negated = self.binary(Binary::Sub, zero, a, width);
-                        let one = self.immediate(1, width);
-                        self.push(Node::Binary(Binary::Sub, negated, one, width))
+                    match self.rng.gen_range(0..2) {
+                        0 => {
+                            let or = self.binary(Binary::Or, a, b, width);
+                            self.push(Node::Binary(Binary::Xor, or, a, width))
+                        }
+                        _ => {
+                            let and = self.binary(Binary::And, a, b, width);
+                            self.push(Node::Binary(Binary::Xor, b, and, width))
+                        }
                     }
-                    _ => {
-                        let mask = self.immediate(u64::MAX, width);
-                        self.push(Node::Binary(Binary::Xor, a, mask, width))
+                } else {
+                    self.push(Node::Binary(Binary::AndNot, a, b, width))
+                }
+            }
+            Node::Unary(Unary::Not, a, width) => {
+                if matches!(width, VMWidth::Lower128 | VMWidth::Lower256) {
+                    self.push(Node::Unary(Unary::Not, a, width))
+                } else {
+                    self.budget -= 1;
+
+                    match self.rng.gen_range(0..2) {
+                        0 => {
+                            let zero = self.immediate(0, width);
+                            let negated = self.binary(Binary::Sub, zero, a, width);
+                            let one = self.immediate(1, width);
+                            self.push(Node::Binary(Binary::Sub, negated, one, width))
+                        }
+                        _ => {
+                            let mask = self.immediate(u64::MAX, width);
+                            self.push(Node::Binary(Binary::Xor, a, mask, width))
+                        }
                     }
                 }
             }
             Node::Binary(Binary::Add, a, b, width) => {
-                self.budget -= 1;
+                if matches!(width, VMWidth::Lower128 | VMWidth::Lower256) {
+                    self.push(Node::Binary(Binary::Add, a, b, width))
+                } else {
+                    self.budget -= 1;
 
-                match self.rng.gen_range(0..3) {
-                    0 => {
-                        let xor = self.binary(Binary::Xor, a, b, width);
-                        let and = self.binary(Binary::And, a, b, width);
-                        let one = self.immediate(1, width);
-                        let shifted = self.shift(Shift::Shl, and, one, width);
-                        self.push(Node::Binary(Binary::Add, xor, shifted, width))
-                    }
-                    1 => {
-                        let or = self.binary(Binary::Or, a, b, width);
-                        let and = self.binary(Binary::And, a, b, width);
-                        self.push(Node::Binary(Binary::Add, or, and, width))
-                    }
-                    _ => {
-                        let not_b = self.not(b, width);
-                        let difference = self.binary(Binary::Sub, a, not_b, width);
-                        let one = self.immediate(1, width);
-                        self.push(Node::Binary(Binary::Sub, difference, one, width))
+                    match self.rng.gen_range(0..3) {
+                        0 => {
+                            let xor = self.binary(Binary::Xor, a, b, width);
+                            let and = self.binary(Binary::And, a, b, width);
+                            let one = self.immediate(1, width);
+                            let shifted = self.shift(Shift::Shl, and, one, width);
+                            self.push(Node::Binary(Binary::Add, xor, shifted, width))
+                        }
+                        1 => {
+                            let or = self.binary(Binary::Or, a, b, width);
+                            let and = self.binary(Binary::And, a, b, width);
+                            self.push(Node::Binary(Binary::Add, or, and, width))
+                        }
+                        _ => {
+                            let not_b = self.not(b, width);
+                            let difference = self.binary(Binary::Sub, a, not_b, width);
+                            let one = self.immediate(1, width);
+                            self.push(Node::Binary(Binary::Sub, difference, one, width))
+                        }
                     }
                 }
             }
             Node::Binary(Binary::Sub, a, b, width) => {
-                self.budget -= 1;
+                if matches!(width, VMWidth::Lower128 | VMWidth::Lower256) {
+                    self.push(Node::Binary(Binary::Sub, a, b, width))
+                } else {
+                    self.budget -= 1;
 
-                match self.rng.gen_range(0..3) {
-                    0 => {
-                        let not_b = self.not(b, width);
-                        let sum = self.binary(Binary::Add, a, not_b, width);
-                        let one = self.immediate(1, width);
-                        self.push(Node::Binary(Binary::Add, sum, one, width))
-                    }
-                    1 => {
-                        let zero = self.immediate(0, width);
-                        let negated = self.binary(Binary::Sub, zero, b, width);
-                        self.push(Node::Binary(Binary::Add, a, negated, width))
-                    }
-                    _ => {
-                        let xor = self.binary(Binary::Xor, a, b, width);
-                        let not_a = self.not(a, width);
-                        let and = self.binary(Binary::And, not_a, b, width);
-                        let one = self.immediate(1, width);
-                        let shifted = self.shift(Shift::Shl, and, one, width);
-                        self.push(Node::Binary(Binary::Sub, xor, shifted, width))
+                    match self.rng.gen_range(0..3) {
+                        0 => {
+                            let not_b = self.not(b, width);
+                            let sum = self.binary(Binary::Add, a, not_b, width);
+                            let one = self.immediate(1, width);
+                            self.push(Node::Binary(Binary::Add, sum, one, width))
+                        }
+                        1 => {
+                            let zero = self.immediate(0, width);
+                            let negated = self.binary(Binary::Sub, zero, b, width);
+                            self.push(Node::Binary(Binary::Add, a, negated, width))
+                        }
+                        _ => {
+                            let xor = self.binary(Binary::Xor, a, b, width);
+                            let not_a = self.not(a, width);
+                            let and = self.binary(Binary::And, not_a, b, width);
+                            let one = self.immediate(1, width);
+                            let shifted = self.shift(Shift::Shl, and, one, width);
+                            self.push(Node::Binary(Binary::Sub, xor, shifted, width))
+                        }
                     }
                 }
             }
             node => self.push(node),
-        }
-    }
-
-    fn expand_vector(&mut self, operator: Binary, a: Value, b: Value, width: VMWidth) -> usize {
-        match operator {
-            Binary::Xor => {
-                self.budget -= 1;
-
-                match self.rng.gen_range(0..2) {
-                    0 => {
-                        let and = self.binary(Binary::And, a, b, width);
-                        let or = self.binary(Binary::Or, a, b, width);
-                        self.push(Node::Binary(Binary::AndNot, and, or, width))
-                    }
-                    _ => {
-                        let left = self.binary(Binary::AndNot, b, a, width);
-                        let right = self.binary(Binary::AndNot, a, b, width);
-                        self.push(Node::Binary(Binary::Or, left, right, width))
-                    }
-                }
-            }
-            Binary::Or => {
-                self.budget -= 1;
-
-                match self.rng.gen_range(0..2) {
-                    0 => {
-                        let and = self.binary(Binary::And, a, b, width);
-                        let xor = self.binary(Binary::Xor, a, b, width);
-                        self.push(Node::Binary(Binary::Xor, and, xor, width))
-                    }
-                    _ => {
-                        let and = self.binary(Binary::AndNot, b, a, width);
-                        self.push(Node::Binary(Binary::Or, b, and, width))
-                    }
-                }
-            }
-            Binary::And => {
-                self.budget -= 1;
-
-                match self.rng.gen_range(0..2) {
-                    0 => {
-                        let or = self.binary(Binary::Or, a, b, width);
-                        let xor = self.binary(Binary::Xor, a, b, width);
-                        self.push(Node::Binary(Binary::Xor, or, xor, width))
-                    }
-                    _ => {
-                        let and = self.binary(Binary::AndNot, a, b, width);
-                        self.push(Node::Binary(Binary::Xor, b, and, width))
-                    }
-                }
-            }
-            Binary::AndNot => {
-                self.budget -= 1;
-
-                match self.rng.gen_range(0..2) {
-                    0 => {
-                        let or = self.binary(Binary::Or, a, b, width);
-                        self.push(Node::Binary(Binary::Xor, or, a, width))
-                    }
-                    _ => {
-                        let and = self.binary(Binary::And, a, b, width);
-                        self.push(Node::Binary(Binary::Xor, b, and, width))
-                    }
-                }
-            }
-            operator => self.push(Node::Binary(operator, a, b, width)),
         }
     }
 

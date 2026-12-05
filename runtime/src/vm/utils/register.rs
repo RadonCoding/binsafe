@@ -1,7 +1,7 @@
 use crate::{
     mapper::Mappable,
     runtime::Runtime,
-    vm::bytecode::{Flag, VMReg},
+    vm::bytecode::{Flag, VMRegister},
 };
 
 use iced_x86::code_asm::{
@@ -67,7 +67,7 @@ pub fn unpack(rt: &mut Runtime, src: AsmRegister64, dst: AsmRegister64, tmp: Asm
     }
 }
 
-pub fn load<T>(rt: &mut Runtime, base: AsmRegister64, dst: T, src: VMReg)
+pub fn load<T>(rt: &mut Runtime, base: AsmRegister64, dst: T, src: VMRegister)
 where
     CodeAssembler: CodeAsmMov<T, AsmMemoryOperand>,
 {
@@ -77,7 +77,7 @@ where
         .unwrap();
 }
 
-pub fn store<T>(rt: &mut Runtime, base: AsmRegister64, dst: VMReg, src: T)
+pub fn store<T>(rt: &mut Runtime, base: AsmRegister64, dst: VMRegister, src: T)
 where
     CodeAssembler: CodeAsmMov<AsmMemoryOperand, T>,
 {
@@ -87,7 +87,7 @@ where
         .unwrap();
 }
 
-pub fn add_to_virtual<T>(rt: &mut Runtime, base: AsmRegister64, dst: VMReg, src: T)
+pub fn add_to_virtual<T>(rt: &mut Runtime, base: AsmRegister64, dst: VMRegister, src: T)
 where
     CodeAssembler: CodeAsmAdd<AsmMemoryOperand, T>,
 {
@@ -97,7 +97,7 @@ where
         .unwrap();
 }
 
-pub fn sub_from_virtual<T>(rt: &mut Runtime, base: AsmRegister64, dst: VMReg, src: T)
+pub fn sub_from_virtual<T>(rt: &mut Runtime, base: AsmRegister64, dst: VMRegister, src: T)
 where
     CodeAssembler: CodeAsmSub<AsmMemoryOperand, T>,
 {
@@ -107,7 +107,7 @@ where
         .unwrap();
 }
 
-pub fn sub_from_native<T>(rt: &mut Runtime, base: AsmRegister64, dst: T, src: VMReg)
+pub fn sub_from_native<T>(rt: &mut Runtime, base: AsmRegister64, dst: T, src: VMRegister)
 where
     CodeAssembler: CodeAsmSub<T, AsmMemoryOperand>,
 {
@@ -117,7 +117,7 @@ where
         .unwrap();
 }
 
-pub fn cmp_with_native<T>(rt: &mut Runtime, base: AsmRegister64, dst: VMReg, src: T)
+pub fn cmp_with_native<T>(rt: &mut Runtime, base: AsmRegister64, dst: VMRegister, src: T)
 where
     CodeAssembler: CodeAsmCmp<AsmMemoryOperand, T>,
 {
@@ -127,7 +127,7 @@ where
         .unwrap();
 }
 
-pub fn imul_with_virtual<T>(rt: &mut Runtime, base: AsmRegister64, dst: T, src: VMReg)
+pub fn imul_with_virtual<T>(rt: &mut Runtime, base: AsmRegister64, dst: T, src: VMRegister)
 where
     CodeAssembler: CodeAsmImul2<T, AsmMemoryOperand>,
 {
@@ -137,14 +137,14 @@ where
         .unwrap();
 }
 
-pub fn push(rt: &mut Runtime, base: AsmRegister64, dst: VMReg) {
+pub fn push(rt: &mut Runtime, base: AsmRegister64, dst: VMRegister) {
     // push [...]
     rt.asm
         .push(qword_ptr(base + rt.mapper.index(dst) as i32 * 8))
         .unwrap();
 }
 
-pub fn pop(rt: &mut Runtime, base: AsmRegister64, dst: VMReg) {
+pub fn pop(rt: &mut Runtime, base: AsmRegister64, dst: VMRegister) {
     // pop [...]
     rt.asm
         .pop(qword_ptr(base + rt.mapper.index(dst) as i32 * 8))

@@ -2,7 +2,7 @@ use std::any::{type_name, Any};
 use std::fmt::{self, Debug};
 
 use crate::runtime::Runtime;
-use crate::vm::bytecode::{VMCode, VMReg, VMVec};
+use crate::vm::bytecode::{VMCode, VMRegister, VMVector};
 
 pub mod adc;
 pub mod add;
@@ -60,8 +60,8 @@ pub mod vector_xor;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Effect {
-    Register(VMReg),
-    Vector(VMVec),
+    Register(VMRegister),
+    Vector(VMVector),
     Memory,
 }
 

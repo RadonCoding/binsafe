@@ -1,5 +1,5 @@
 use crate::runtime::Runtime;
-use crate::vm::bytecode::{VMCode, VMReg, VMWidth};
+use crate::vm::bytecode::{VMCode, VMRegister, VMWidth};
 use crate::vm::encoders::{Effect, Encode};
 use std::any::Any;
 
@@ -26,7 +26,7 @@ impl Encode for Add {
     }
 
     fn writes(&self) -> Vec<super::Effect> {
-        vec![Effect::Register(VMReg::Flags)]
+        vec![Effect::Register(VMRegister::Flags)]
     }
 
     fn consumes(&self) -> i32 {

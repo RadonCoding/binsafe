@@ -3,7 +3,7 @@ use iced_x86::code_asm::{byte_ptr, ecx, ptr, r12, r12d, r13, r14, r15, rax, rcx,
 use crate::{
     runtime::{BoolDef, DataDef, FnDef, ImportDef, Runtime},
     vm::{
-        bytecode::VMReg,
+        bytecode::VMRegister,
         utils::{self},
     },
 };
@@ -47,25 +47,25 @@ pub fn initialize(rt: &mut Runtime) {
     }
 }
 
-const VM_TO_CONTEXT: &[(VMReg, i32)] = &[
-    (VMReg::Rax, 0x78),
-    (VMReg::Rcx, 0x80),
-    (VMReg::Rdx, 0x88),
-    (VMReg::Rbx, 0x90),
-    (VMReg::Rsp, 0x98),
-    (VMReg::Rbp, 0xA0),
-    (VMReg::Rsi, 0xA8),
-    (VMReg::Rdi, 0xB0),
-    (VMReg::R8, 0xB8),
-    (VMReg::R9, 0xC0),
-    (VMReg::R10, 0xC8),
-    (VMReg::R11, 0xD0),
-    (VMReg::R12, 0xD8),
-    (VMReg::R13, 0xE0),
-    (VMReg::R14, 0xE8),
-    (VMReg::R15, 0xF0),
-    (VMReg::NEntry, 0xF8),
-    (VMReg::Flags, 0x44),
+const VM_TO_CONTEXT: &[(VMRegister, i32)] = &[
+    (VMRegister::Rax, 0x78),
+    (VMRegister::Rcx, 0x80),
+    (VMRegister::Rdx, 0x88),
+    (VMRegister::Rbx, 0x90),
+    (VMRegister::Rsp, 0x98),
+    (VMRegister::Rbp, 0xA0),
+    (VMRegister::Rsi, 0xA8),
+    (VMRegister::Rdi, 0xB0),
+    (VMRegister::R8, 0xB8),
+    (VMRegister::R9, 0xC0),
+    (VMRegister::R10, 0xC8),
+    (VMRegister::R11, 0xD0),
+    (VMRegister::R12, 0xD8),
+    (VMRegister::R13, 0xE0),
+    (VMRegister::R14, 0xE8),
+    (VMRegister::R15, 0xF0),
+    (VMRegister::NEntry, 0xF8),
+    (VMRegister::Flags, 0x44),
 ];
 
 // LONG (*EXCEPTION_POINTERS)
@@ -171,7 +171,7 @@ pub fn handler(rt: &mut Runtime) {
         // mov rax, [rax + ...]
         utils::register::load(rt, r12, rax, *register);
 
-        if *register == VMReg::Flags {
+        if *register == VMRegister::Flags {
             // Restore the flags to their native positions:
             utils::register::unpack(rt, rax, rcx, rdx);
             // mov [r15 + ...], ecx
@@ -181,7 +181,7 @@ pub fn handler(rt: &mut Runtime) {
             rt.asm.mov(ptr(r15 + *offset), rax).unwrap();
         }
 
-        if *register == VMReg::NEntry {
+        if *register == VMRegister::NEntry {
             // mov [r14 + 0x10], rax -> PVOID EXCEPTION_RECORD->ExceptionAddress
             rt.asm.mov(ptr(r14 + 0x10), rax).unwrap();
         }

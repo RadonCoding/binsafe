@@ -4,7 +4,7 @@ use std::fmt::Debug;
 use std::slice;
 
 use crate::mapper::Mapper;
-use crate::vm::bytecode::{Flag, VMCode, VMCondition, VMLogic, VMReg};
+use crate::vm::bytecode::{Flag, VMCode, VMCondition, VMLogic, VMRegister};
 use crate::vm::encoders::{Effect, Encode};
 
 #[derive(Debug)]
@@ -69,16 +69,16 @@ impl Encode for Branch {
 
     fn reads(&self) -> Vec<super::Effect> {
         vec![
-            Effect::Register(VMReg::Flags),
-            Effect::Register(VMReg::VImmAdd),
-            Effect::Register(VMReg::VImmMul),
+            Effect::Register(VMRegister::Flags),
+            Effect::Register(VMRegister::VImmAdd),
+            Effect::Register(VMRegister::VImmMul),
         ]
     }
 
     fn writes(&self) -> Vec<super::Effect> {
         match self.logic {
             VMLogic::SAND | VMLogic::SOR => vec![],
-            _ => vec![Effect::Register(VMReg::NBranch)],
+            _ => vec![Effect::Register(VMRegister::NBranch)],
         }
     }
 

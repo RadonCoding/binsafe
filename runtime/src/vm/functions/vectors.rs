@@ -2,7 +2,7 @@ use iced_x86::code_asm::{al, byte_ptr, eax, ecx, r12, r13, r14, rax, rbx, rcx, r
 
 use crate::{
     runtime::{BoolDef, FnDef, Runtime},
-    vm::{bytecode::VMReg, utils, VECTORS_TO_NATIVE},
+    vm::{bytecode::VMRegister, utils, VECTORS_TO_NATIVE},
 };
 
 pub fn avx(rt: &mut Runtime) {
@@ -137,7 +137,7 @@ pub fn restore(rt: &mut Runtime) {
     rt.asm.jz(sse).unwrap();
 
     // mov rax, [r12 + ...]
-    utils::register::load(rt, r12, rax, VMReg::VVector);
+    utils::register::load(rt, r12, rax, VMRegister::VVector);
 
     for (src, dst, _) in VECTORS_TO_NATIVE {
         // vmovups ..., [rax + ...]
@@ -149,7 +149,7 @@ pub fn restore(rt: &mut Runtime) {
     rt.asm.set_label(&mut sse).unwrap();
     {
         // mov rax, [r12 + ...]
-        utils::register::load(rt, r12, rax, VMReg::VVector);
+        utils::register::load(rt, r12, rax, VMRegister::VVector);
 
         for (src, _, dst) in VECTORS_TO_NATIVE {
             // movups ..., [rax + ...]

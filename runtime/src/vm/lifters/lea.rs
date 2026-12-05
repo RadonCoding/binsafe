@@ -1,6 +1,6 @@
 use iced_x86::{Code, Instruction};
 
-use crate::vm::bytecode::{VMMem, VMReg, VMWidth};
+use crate::vm::bytecode::{VMMemory, VMRegister, VMWidth};
 use crate::vm::encoders::{load_address::LoadAddress, store_register::StoreRegister, Encode};
 
 pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
@@ -11,11 +11,11 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
         _ => panic!("unsupported code: {:?}", instruction.code()),
     };
 
-    let destination_register = VMReg::from(instruction.op0_register());
+    let destination_register = VMRegister::from(instruction.op0_register());
 
     Some(vec![
         Box::new(LoadAddress {
-            source: VMMem::from(instruction),
+            source: VMMemory::from(instruction),
         }),
         Box::new(StoreRegister {
             width: destination_width,

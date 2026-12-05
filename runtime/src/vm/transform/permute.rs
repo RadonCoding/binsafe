@@ -6,7 +6,7 @@ use rand::Rng;
 
 use crate::mapper::Mappable;
 use crate::runtime::Runtime;
-use crate::vm::bytecode::{VMMem, VMReg, VMVec, VMWidth};
+use crate::vm::bytecode::{VMMemory, VMRegister, VMVector, VMWidth};
 use crate::vm::encoders::load_address::LoadAddress;
 use crate::vm::encoders::load_memory::LoadMemory;
 use crate::vm::encoders::load_register::LoadRegister;
@@ -16,7 +16,7 @@ use crate::vm::encoders::{identity, Depth, Effect, Encode};
 use crate::vm::transform::{branches, collapse, descend, effects, vacant, Phase, Transform};
 
 struct Access {
-    memory: VMMem,
+    memory: VMMemory,
     width: usize,
     write: bool,
 }
@@ -51,7 +51,7 @@ impl Transform for Permute {
             let live = atoms
                 .iter()
                 .flat_map(|atom| effects(atom).0)
-                .collect::<HashSet<VMReg>>();
+                .collect::<HashSet<VMRegister>>();
             let (atoms, parked) = decouple(atoms, &live);
             let (successors, mut indegree) = dependencies(&atoms);
 
@@ -113,7 +113,7 @@ fn cleanup(operations: &mut Vec<Box<dyn Encode>>, parked: &HashSet<usize>) {
 /// Decomposes atoms at depth-1 points, using registers to park state across blocks.
 fn decouple(
     atoms: Vec<Vec<Box<dyn Encode>>>,
-    live: &HashSet<VMReg>,
+    live: &HashSet<VMRegister>,
 ) -> (Vec<Vec<Box<dyn Encode>>>, HashSet<usize>) {
     let plans = (0..atoms.len())
         .map(|i| {
@@ -125,7 +125,7 @@ fn decouple(
                 vacant(&atoms, i, cuts.len(), live).map(|registers| (cuts, registers))
             }
         })
-        .collect::<Vec<Option<(Vec<usize>, Vec<VMReg>)>>>();
+        .collect::<Vec<Option<(Vec<usize>, Vec<VMRegister>)>>>();
 
     let mut result = Vec::with_capacity(atoms.len() * 2);
     let mut parked = HashSet::new();
@@ -160,7 +160,7 @@ fn cuts(atom: &Vec<Box<dyn Encode>>) -> Vec<usize> {
 fn split(
     atom: Vec<Box<dyn Encode>>,
     cuts: &[usize],
-    registers: &[VMReg],
+    registers: &[VMRegister],
     parked: &mut HashSet<usize>,
 ) -> Vec<Vec<Box<dyn Encode>>> {
     let mut operations = atom
@@ -278,7 +278,7 @@ fn profile(atom: &Vec<Box<dyn Encode>>) -> Profile {
     for op in atom {
         for effect in op.reads() {
             match effect {
-                Effect::Register(r) if r != VMReg::None => register_reads |= register_bit(r),
+                Effect::Register(r) if r != VMRegister::None => register_reads |= register_bit(r),
                 Effect::Vector(v) => vector_reads |= vector_bit(v),
                 Effect::Memory => memory_reads = true,
                 _ => {}
@@ -287,7 +287,7 @@ fn profile(atom: &Vec<Box<dyn Encode>>) -> Profile {
 
         for effect in op.writes() {
             match effect {
-                Effect::Register(r) if r != VMReg::None => register_writes |= register_bit(r),
+                Effect::Register(r) if r != VMRegister::None => register_writes |= register_bit(r),
                 Effect::Vector(v) => vector_writes |= vector_bit(v),
                 Effect::Memory => memory_writes = true,
                 _ => {}
@@ -329,13 +329,13 @@ fn memory(a: &Profile, b: &Profile) -> bool {
 }
 
 /// Returns the bitmask position for a [`VMReg`].
-fn register_bit(reg: VMReg) -> u64 {
-    1u64 << VMReg::VARIANTS.iter().position(|&r| r == reg).unwrap()
+fn register_bit(reg: VMRegister) -> u64 {
+    1u64 << VMRegister::VARIANTS.iter().position(|&r| r == reg).unwrap()
 }
 
 /// Returns the bitmask position for a [`VMVec`].
-fn vector_bit(vec: VMVec) -> u32 {
-    1u32 << VMVec::VARIANTS.iter().position(|&v| v == vec).unwrap()
+fn vector_bit(vec: VMVector) -> u32 {
+    1u32 << VMVector::VARIANTS.iter().position(|&v| v == vec).unwrap()
 }
 
 /// Pairs memory operations with address loads for dependency analysis.

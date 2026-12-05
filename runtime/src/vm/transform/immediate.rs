@@ -4,7 +4,7 @@ use rand::Rng;
 
 use crate::runtime::Runtime;
 use crate::utils::inverse;
-use crate::vm::bytecode::{VMReg, VMWidth};
+use crate::vm::bytecode::{VMRegister, VMWidth};
 use crate::vm::encoders::branch::Branch;
 use crate::vm::encoders::discard::Discard;
 use crate::vm::encoders::load_address::LoadAddress;
@@ -126,12 +126,12 @@ fn restore(
 
     sequence.push(Box::new(StoreRegister {
         width: VMWidth::Lower64,
-        destination: VMReg::VImmMul,
+        destination: VMRegister::VImmMul,
     }));
 
     sequence.push(Box::new(StoreRegister {
         width: VMWidth::Lower64,
-        destination: VMReg::VImmAdd,
+        destination: VMRegister::VImmAdd,
     }));
 
     sequence
@@ -149,7 +149,7 @@ fn walk(
     let outer_multiplier = *multiplier;
 
     let flags = deadzones(operations, |effect| {
-        matches!(effect, Effect::Register(VMReg::Flags))
+        matches!(effect, Effect::Register(VMRegister::Flags))
     });
 
     let mut trace = Vec::with_capacity(operations.len());
@@ -266,7 +266,7 @@ fn transform(
     if preserve {
         sequence.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
-            source: VMReg::Flags,
+            source: VMRegister::Flags,
         }));
     }
 
@@ -325,7 +325,7 @@ fn transform(
 
             sequence.push(Box::new(LoadRegister {
                 width: VMWidth::Lower64,
-                source: VMReg::VImmAdd,
+                source: VMRegister::VImmAdd,
             }));
 
             sequence.push(Box::new(LoadImmediate { width, source }));
@@ -334,7 +334,7 @@ fn transform(
 
             sequence.push(Box::new(StoreRegister {
                 width: VMWidth::Lower64,
-                destination: VMReg::VImmAdd,
+                destination: VMRegister::VImmAdd,
             }));
 
             apply(addend);
@@ -365,7 +365,7 @@ fn transform(
 
             sequence.push(Box::new(LoadRegister {
                 width: VMWidth::Lower64,
-                source: VMReg::VImmMul,
+                source: VMRegister::VImmMul,
             }));
 
             sequence.push(Box::new(LoadImmediate { width, source }));
@@ -375,7 +375,7 @@ fn transform(
 
             sequence.push(Box::new(StoreRegister {
                 width: VMWidth::Lower64,
-                destination: VMReg::VImmMul,
+                destination: VMRegister::VImmMul,
             }));
 
             sequence.push(Box::new(Discard::new()));
@@ -387,7 +387,7 @@ fn transform(
     if preserve {
         sequence.push(Box::new(StoreRegister {
             width: VMWidth::Lower64,
-            destination: VMReg::Flags,
+            destination: VMRegister::Flags,
         }));
     }
 

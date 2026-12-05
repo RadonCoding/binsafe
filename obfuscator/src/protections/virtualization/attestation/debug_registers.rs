@@ -1,7 +1,7 @@
 use crate::engine::Engine;
 use crate::protections::virtualization::attestation::*;
 use runtime::runtime::ImportDef;
-use runtime::vm::bytecode::{VMReg, VMSeg, VMWidth};
+use runtime::vm::bytecode::{VMRegister, VMSegment, VMWidth};
 use runtime::vm::encoders::Encode;
 
 const NT_GET_CONTEXT_THREAD_PROLOGUE: [u8; 3] = [0x4C, 0x8B, 0xD1];
@@ -26,37 +26,37 @@ pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>>
     b.extend(import(engine, ImportDef::NtGetContextThread));
     b.extend(accumulate_prologue(
         engine,
-        VMReg::Vp0,
-        VMReg::Rax,
+        VMRegister::Vp0,
+        VMRegister::Rax,
         &NT_GET_CONTEXT_THREAD_PROLOGUE,
         expected,
     ));
     // ThreadHandle -> RCX
-    b.extend(set_register(VMReg::Rcx, NT_CURRENT_THREAD as u64));
+    b.extend(set_register(VMRegister::Rcx, NT_CURRENT_THREAD as u64));
     // ThreadContext -> RDX
     b.extend(compute_memory(
-        VMReg::Rsp,
-        VMReg::None,
+        VMRegister::Rsp,
+        VMRegister::None,
         1,
         0x20,
-        VMSeg::None,
+        VMSegment::None,
     ));
-    b.extend(store_register(VMReg::Rdx));
+    b.extend(store_register(VMRegister::Rdx));
     // ContextFlags -> [RSP + ...]
     b.extend(store_immediate(
-        VMReg::Rsp,
-        VMReg::None,
+        VMRegister::Rsp,
+        VMRegister::None,
         1,
         0x50,
         CONTEXT_DEBUG_REGISTERS,
     ));
     // NtGetContextThread
-    b.extend(invoke(engine, VMReg::Rax));
+    b.extend(invoke(engine, VMRegister::Rax));
 
     b.extend(accumulate_immediate(
         engine,
-        VMReg::Vp0,
-        Some(VMReg::Rax),
+        VMRegister::Vp0,
+        Some(VMRegister::Rax),
         STATUS_SUCCESS,
         expected,
     ));
@@ -65,8 +65,8 @@ pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>>
     for displacement in [DR0, DR1, DR2, DR3, DR7] {
         b.extend(accumulate_memory(
             engine,
-            VMReg::Vp0,
-            VMReg::Rsp,
+            VMRegister::Vp0,
+            VMRegister::Rsp,
             displacement,
             VMWidth::Lower64,
             0,

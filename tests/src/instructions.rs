@@ -4,7 +4,7 @@ use iced_x86::{
     Code, Instruction, InstructionInfoFactory, OpAccess, OpCodeOperandKind, OpKind, Register,
     RflagsBits,
 };
-use runtime::vm::bytecode::{self, Flag, VMReg, VMVec};
+use runtime::vm::bytecode::{self, Flag, VMRegister, VMVector};
 
 use crate::constants::{available, baseline, register, vector, IMMEDIATES};
 use crate::{Difference, Executor, State};
@@ -713,7 +713,7 @@ fn case(instruction: Instruction, memory: Option<&mut [u8]>, immediate: u64) {
         let register = used.register();
 
         if register.is_gpr() {
-            state = state.with(VMReg::from(register.full_register()), immediate);
+            state = state.with(VMRegister::from(register.full_register()), immediate);
         }
     }
 
@@ -722,7 +722,7 @@ fn case(instruction: Instruction, memory: Option<&mut [u8]>, immediate: u64) {
 
         if register.is_vector_register() {
             let immediate = (immediate as u128) | ((immediate as u128) << 64);
-            state = vector(state, VMVec::from(register), [immediate, immediate]);
+            state = vector(state, VMVector::from(register), [immediate, immediate]);
         }
     }
 
@@ -745,14 +745,14 @@ fn case(instruction: Instruction, memory: Option<&mut [u8]>, immediate: u64) {
     });
 
     if has_rax && has_rdx && reads_rdx {
-        state = state.with(VMReg::from(Register::RDX), 0);
+        state = state.with(VMRegister::from(Register::RDX), 0);
     }
 
     if instruction.rflags_read() != RflagsBits::NONE
         || instruction.rflags_written() != RflagsBits::NONE
     {
         state = state.with(
-            VMReg::Flags,
+            VMRegister::Flags,
             Flag::Carry.bit64()
                 | Flag::Parity.bit64()
                 | Flag::Auxiliary.bit64()
@@ -764,7 +764,7 @@ fn case(instruction: Instruction, memory: Option<&mut [u8]>, immediate: u64) {
 
     if let Some(memory) = memory {
         state = state.with(
-            VMReg::from(instruction.memory_base()),
+            VMRegister::from(instruction.memory_base()),
             memory.as_mut_ptr() as u64,
         );
         compare_memory(state, &[instruction], memory);
@@ -798,8 +798,8 @@ fn compare_memory(state: State, instructions: &[Instruction], memory: &mut [u8])
 }
 
 fn normalize(native: &mut State, emulated: &mut State, instructions: &[Instruction]) {
-    native.registers.remove(&VMReg::Rsp);
-    emulated.registers.remove(&VMReg::Rsp);
+    native.registers.remove(&VMRegister::Rsp);
+    emulated.registers.remove(&VMRegister::Rsp);
 
     let mask = instructions
         .iter()
@@ -810,7 +810,7 @@ fn normalize(native: &mut State, emulated: &mut State, instructions: &[Instructi
         });
 
     for state in [&mut *native, &mut *emulated] {
-        let flags = state.registers.get_mut(&VMReg::Flags).unwrap();
+        let flags = state.registers.get_mut(&VMRegister::Flags).unwrap();
 
         *flags &= ((mask & RflagsBits::CF != 0) as u64 * Flag::Carry.bit64())
             | ((mask & RflagsBits::PF != 0) as u64 * Flag::Parity.bit64())

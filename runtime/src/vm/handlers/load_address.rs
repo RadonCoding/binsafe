@@ -1,14 +1,14 @@
 use crate::{
     runtime::Runtime,
     vm::{
-        bytecode::{VMSeg, VMWidth},
+        bytecode::{VMSegment, VMWidth},
         handlers::semantic::{self, builder, Program},
     },
 };
 
 pub fn operation(rt: &mut Runtime) -> Program {
-    let none = vec![rt.mapper.index(VMSeg::None) as u64];
-    let gs = vec![rt.mapper.index(VMSeg::Gs) as u64];
+    let none = vec![rt.mapper.index(VMSegment::None) as u64];
+    let gs = vec![rt.mapper.index(VMSegment::Gs) as u64];
 
     builder::build(|b| {
         let base = b.read_register(VMWidth::Lower64);
@@ -24,7 +24,11 @@ pub fn operation(rt: &mut Runtime) -> Program {
 
         let output = b.add(
             b.add(
-                b.add(base, b.mul(index, scale, VMWidth::Lower64), VMWidth::Lower64),
+                b.add(
+                    base,
+                    b.mul(index, scale, VMWidth::Lower64),
+                    VMWidth::Lower64,
+                ),
                 displacement,
                 VMWidth::Lower64,
             ),

@@ -1,12 +1,12 @@
 use crate::runtime::Runtime;
-use crate::vm::bytecode::{VMCode, VMVec, VMWidth};
+use crate::vm::bytecode::{VMCode, VMVector, VMWidth};
 use crate::vm::encoders::{Effect, Encode};
 use std::any::Any;
 
 #[derive(Debug)]
 pub struct StoreMerge {
     pub width: VMWidth,
-    pub destination: VMVec,
+    pub destination: VMVector,
 }
 
 impl Encode for StoreMerge {

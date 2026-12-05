@@ -3,7 +3,7 @@ use iced_x86::code_asm::{ptr, r12, r12b, r12d, rax, rcx, rdx, rsp};
 use crate::{
     runtime::{DataDef, FnDef, Runtime},
     vm::{
-        bytecode::VMReg,
+        bytecode::VMRegister,
         utils::{lock, register},
     },
 };
@@ -106,7 +106,7 @@ pub fn build(rt: &mut Runtime) {
         .lea(rcx, ptr(rt.data_labels[&DataDef::VmGlobalVectors]))
         .unwrap();
     // mov rdx, [r12 + ...]
-    register::load(rt, r12, rdx, VMReg::VVector);
+    register::load(rt, r12, rdx, VMRegister::VVector);
     // call ...
     rt.asm
         .call(rt.function_labels[&FnDef::VmVectorsCopy])
@@ -124,7 +124,7 @@ pub fn build(rt: &mut Runtime) {
             .unwrap();
 
         // mov rcx, [...]
-        register::load(rt, r12, rcx, VMReg::VVector);
+        register::load(rt, r12, rcx, VMRegister::VVector);
         // call ...
         rt.asm
             .call(rt.function_labels[&FnDef::VmVectorsCapture])
@@ -136,7 +136,7 @@ pub fn build(rt: &mut Runtime) {
         // pop rax
         rt.asm.pop(rax).unwrap();
         // mov [r12 + ...], rax
-        register::store(rt, r12, VMReg::R12, rax);
+        register::store(rt, r12, VMRegister::R12, rax);
 
         // pop rax
         rt.asm.pop(rax).unwrap();
@@ -144,7 +144,7 @@ pub fn build(rt: &mut Runtime) {
         register::pack(rt, rax, rcx, rdx);
 
         // mov [r12 + ...], rcx
-        register::store(rt, r12, VMReg::Flags, rcx);
+        register::store(rt, r12, VMRegister::Flags, rcx);
 
         // Pop the return address from the stack:
         // pop rcx
@@ -158,14 +158,14 @@ pub fn build(rt: &mut Runtime) {
         // call ...
         rt.asm.call(rt.function_labels[&FnDef::VmLookup]).unwrap();
         // mov [r12 + ...], rax
-        register::store(rt, r12, VMReg::BPointer, rax);
+        register::store(rt, r12, VMRegister::BPointer, rax);
 
         // Stack now points to where it was before the caller stub:
         // mov [r12 + ...], rsp
-        register::store(rt, r12, VMReg::Rsp, rsp);
+        register::store(rt, r12, VMRegister::Rsp, rsp);
 
         // mov rsp, [r12 + ...]
-        register::load(rt, r12, rsp, VMReg::VStack);
+        register::load(rt, r12, rsp, VMRegister::VStack);
     }
 
     #[cfg(feature = "profile")]

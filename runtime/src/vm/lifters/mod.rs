@@ -1,7 +1,7 @@
 use iced_x86::{Instruction, OpKind};
 
 use crate::vm::{
-    bytecode::{VMMem, VMReg, VMWidth},
+    bytecode::{VMMemory, VMRegister, VMWidth},
     encoders::{
         load_address::LoadAddress, load_immediate::LoadImmediate, load_memory::LoadMemory,
         load_register::LoadRegister, Encode,
@@ -96,12 +96,12 @@ fn source(
         OpKind::Register => {
             operations.push(Box::new(LoadRegister {
                 width,
-                source: VMReg::from(instruction.op_register(index)),
+                source: VMRegister::from(instruction.op_register(index)),
             }));
         }
         OpKind::Memory => {
             operations.push(Box::new(LoadAddress {
-                source: VMMem::from(instruction),
+                source: VMMemory::from(instruction),
             }));
             operations.push(Box::new(LoadMemory { width }));
         }

@@ -1,6 +1,6 @@
 use iced_x86::{Instruction, Mnemonic, OpKind};
 
-use crate::vm::bytecode::{VMMem, VMPrecision, VMReg, VMVec, VMWidth};
+use crate::vm::bytecode::{VMMemory, VMPrecision, VMRegister, VMVector, VMWidth};
 use crate::vm::encoders::vector_div::VectorDiv;
 use crate::vm::encoders::vector_mul::VectorMul;
 use crate::vm::encoders::{
@@ -173,12 +173,12 @@ pub fn binary<O: Encode + 'static>(
             OpKind::Register => {
                 operations.push(Box::new(StoreRegister {
                     width,
-                    destination: VMReg::from(instruction.op0_register()),
+                    destination: VMRegister::from(instruction.op0_register()),
                 }));
             }
             OpKind::Memory => {
                 operations.push(Box::new(LoadAddress {
-                    source: VMMem::from(instruction),
+                    source: VMMemory::from(instruction),
                 }));
                 operations.push(Box::new(StoreMemory { width }));
             }
@@ -205,7 +205,7 @@ fn unary<O: Encode + 'static>(
     if preserve {
         operations.push(Box::new(LoadRegister {
             width: VMWidth::Lower64,
-            source: VMReg::Flags,
+            source: VMRegister::Flags,
         }));
     }
 
@@ -227,7 +227,7 @@ fn unary<O: Encode + 'static>(
 
     match instruction.op0_kind() {
         OpKind::Register => {
-            let destination_register = VMReg::from(instruction.op0_register());
+            let destination_register = VMRegister::from(instruction.op0_register());
             operations.push(Box::new(StoreRegister {
                 width,
                 destination: destination_register,
@@ -235,7 +235,7 @@ fn unary<O: Encode + 'static>(
         }
         OpKind::Memory => {
             operations.push(Box::new(LoadAddress {
-                source: VMMem::from(instruction),
+                source: VMMemory::from(instruction),
             }));
             operations.push(Box::new(StoreMemory { width }));
         }
@@ -245,7 +245,7 @@ fn unary<O: Encode + 'static>(
     if preserve {
         operations.push(Box::new(StoreRegister {
             width: VMWidth::Lower64,
-            destination: VMReg::Flags,
+            destination: VMRegister::Flags,
         }));
     }
 
@@ -258,7 +258,7 @@ fn vector<O: Encode + 'static>(
 ) -> Option<Vec<Box<dyn Encode>>> {
     let mut operations = Vec::<Box<dyn Encode>>::new();
 
-    let destination = VMVec::from(instruction.op0_register());
+    let destination = VMVector::from(instruction.op0_register());
 
     let width = if instruction.op0_register().is_ymm() {
         VMWidth::Lower256
@@ -277,12 +277,12 @@ fn vector<O: Encode + 'static>(
             OpKind::Register => {
                 operations.push(Box::new(LoadVector {
                     width,
-                    source: VMVec::from(instruction.op_register(index)),
+                    source: VMVector::from(instruction.op_register(index)),
                 }));
             }
             OpKind::Memory => {
                 operations.push(Box::new(LoadAddress {
-                    source: VMMem::from(instruction),
+                    source: VMMemory::from(instruction),
                 }));
                 operations.push(Box::new(LoadMemory { width }));
             }

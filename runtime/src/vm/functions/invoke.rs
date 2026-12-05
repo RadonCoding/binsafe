@@ -3,7 +3,7 @@ use iced_x86::code_asm::{ptr, r12, r13, r13d, r14, r15, rax, rbp, rbx, rcx, rdi,
 use crate::{
     runtime::{DataDef, FnDef, Runtime},
     vm::{
-        bytecode::VMReg,
+        bytecode::VMRegister,
         utils::{register, scratch},
     },
 };
@@ -42,7 +42,7 @@ pub fn build(rt: &mut Runtime) {
     rt.asm.mov(r15, rdx).unwrap();
 
     // mov r13, [r12 + ...]
-    register::load(rt, r12, r13, VMReg::VShadow);
+    register::load(rt, r12, r13, VMRegister::VShadow);
     // test r13, r13
     rt.asm.test(r13, r13).unwrap();
     // jnz ...
@@ -56,7 +56,7 @@ pub fn build(rt: &mut Runtime) {
     rt.asm.mov(r13, rax).unwrap();
 
     // mov [r12 + ...], r13
-    register::store(rt, r12, VMReg::VShadow, r13);
+    register::store(rt, r12, VMRegister::VShadow, r13);
 
     rt.asm.set_label(&mut initialized).unwrap();
 
@@ -64,22 +64,22 @@ pub fn build(rt: &mut Runtime) {
     rt.asm.mov(r12, r13).unwrap();
 
     // mov [r12 + ...], r12
-    register::store(rt, r12, VMReg::R12, r12);
+    register::store(rt, r12, VMRegister::R12, r12);
 
     // mov [r12 + ...], r14
-    register::store(rt, r12, VMReg::BPointer, r14);
+    register::store(rt, r12, VMRegister::BPointer, r14);
     // mov [r12 + ...], r15
-    register::store(rt, r12, VMReg::Vg0, r15);
+    register::store(rt, r12, VMRegister::Vg0, r15);
 
     // lea rax, [...]
     rt.asm.lea(rax, ptr(execute_continue)).unwrap();
     // mov [r12 + ...], rax
-    register::store(rt, r12, VMReg::NExit, rax);
+    register::store(rt, r12, VMRegister::NExit, rax);
 
     // push [r12 + ...]
-    register::push(rt, r12, VMReg::VStack);
+    register::push(rt, r12, VMRegister::VStack);
     // pop [r12 + ...]
-    register::pop(rt, r12, VMReg::Rsp);
+    register::pop(rt, r12, VMRegister::Rsp);
 
     rt.asm.set_label(&mut execute_loop).unwrap();
     {
@@ -107,7 +107,7 @@ pub fn build(rt: &mut Runtime) {
             .unwrap();
 
         // mov [r12 + ...], rsp
-        register::store(rt, r12, VMReg::Rsp, rsp);
+        register::store(rt, r12, VMRegister::Rsp, rsp);
 
         // mov r13d, [...]
         rt.asm
@@ -120,7 +120,7 @@ pub fn build(rt: &mut Runtime) {
         scratch::load(rt, r13, rsp);
 
         // cmp [r12 + ...], 0x0
-        register::cmp_with_native(rt, r12, VMReg::BResume, 0x0);
+        register::cmp_with_native(rt, r12, VMRegister::BResume, 0x0);
         // jne ...
         rt.asm.jne(execute_loop).unwrap();
     }
@@ -128,7 +128,7 @@ pub fn build(rt: &mut Runtime) {
     rt.asm.set_label(&mut epilogue).unwrap();
     {
         // mov rax, [r12 + ...]
-        register::load(rt, r12, rax, VMReg::Vg0);
+        register::load(rt, r12, rax, VMRegister::Vg0);
 
         // add rsp, 0x28
         rt.asm.add(rsp, 0x28).unwrap();

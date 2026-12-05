@@ -4,7 +4,7 @@ use crate::{
     mapper::Mappable,
     runtime::{ImportDef, Runtime},
     vm::{
-        bytecode::{VMReg, VMVec},
+        bytecode::{VMRegister, VMVector},
         utils::register,
     },
     VM_SCRATCH_SIZE, VM_STACK_SIZE,
@@ -38,7 +38,7 @@ pub fn create(rt: &mut Runtime) {
     // mov rdx, 0x00000008 -> HEAP_ZERO_MEMORY
     rt.asm.mov(rdx, 0x00000008u64).unwrap();
     // mov r8, ...
-    rt.asm.mov(r8, (VMReg::COUNT * 8) as u64).unwrap();
+    rt.asm.mov(r8, (VMRegister::COUNT * 8) as u64).unwrap();
     // call r13
     rt.asm.call(r13).unwrap();
     // mov r14, rax
@@ -49,11 +49,11 @@ pub fn create(rt: &mut Runtime) {
     // mov rdx, 0x00000008 -> HEAP_ZERO_MEMORY
     rt.asm.mov(rdx, 0x00000008u64).unwrap();
     // mov r8, ...
-    rt.asm.mov(r8, (VMVec::COUNT * 32) as u64).unwrap();
+    rt.asm.mov(r8, (VMVector::COUNT * 32) as u64).unwrap();
     // call r13
     rt.asm.call(r13).unwrap();
     // mov [r14 + ...], rax
-    register::store(rt, r14, VMReg::VVector, rax);
+    register::store(rt, r14, VMRegister::VVector, rax);
 
     // mov rcx, r12
     rt.asm.mov(rcx, r12).unwrap();
@@ -66,7 +66,7 @@ pub fn create(rt: &mut Runtime) {
     // add rax, ...
     rt.asm.add(rax, VM_STACK_SIZE as i32).unwrap();
     // mov [r14 + ...], rax
-    register::store(rt, r14, VMReg::VStack, rax);
+    register::store(rt, r14, VMRegister::VStack, rax);
 
     // mov rcx, r12
     rt.asm.mov(rcx, r12).unwrap();
@@ -79,14 +79,14 @@ pub fn create(rt: &mut Runtime) {
     // add rax, ...
     rt.asm.add(rax, VM_SCRATCH_SIZE as i32).unwrap();
     // mov [r14 + ...], rax
-    register::store(rt, r14, VMReg::VScratch, rax);
+    register::store(rt, r14, VMRegister::VScratch, rax);
 
     // mov rax, gs:[0x60] -> PEB *TEB->ProcessEnvironmentBlock
     rt.asm.mov(rax, ptr(0x60).gs()).unwrap();
     // mov rax, [rax + 0x10] -> PVOID PEB->ImageBaseAddress
     rt.asm.mov(rax, ptr(rax + 0x10)).unwrap();
     // mov [r14 + ...], rax
-    register::store(rt, r14, VMReg::VImage, rax);
+    register::store(rt, r14, VMRegister::VImage, rax);
 
     // mov rax, r14
     rt.asm.mov(rax, r14).unwrap();
@@ -135,7 +135,7 @@ pub fn delete(rt: &mut Runtime) {
     // xor rdx, rdx
     rt.asm.xor(rdx, rdx).unwrap();
     // mov r8, [r12 + ...]
-    register::load(rt, r12, r8, VMReg::VStack);
+    register::load(rt, r12, r8, VMRegister::VStack);
     // sub r8, ...
     rt.asm.sub(r8, VM_STACK_SIZE as i32).unwrap();
     // call r14
@@ -146,7 +146,7 @@ pub fn delete(rt: &mut Runtime) {
     // xor rdx, rdx
     rt.asm.xor(rdx, rdx).unwrap();
     // mov r8, [r12 + ...]
-    register::load(rt, r12, r8, VMReg::VScratch);
+    register::load(rt, r12, r8, VMRegister::VScratch);
     // sub r8, ...
     rt.asm.sub(r8, VM_SCRATCH_SIZE as i32).unwrap();
     // call r14
@@ -157,7 +157,7 @@ pub fn delete(rt: &mut Runtime) {
     // xor rdx, rdx
     rt.asm.xor(rdx, rdx).unwrap();
     // mov r8, [r12 + ...]
-    register::load(rt, r12, r8, VMReg::VVector);
+    register::load(rt, r12, r8, VMRegister::VVector);
     // call r14
     rt.asm.call(r14).unwrap();
 

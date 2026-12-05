@@ -1,6 +1,6 @@
 use crate::engine::Engine;
 use crate::protections::virtualization::attestation::*;
-use runtime::vm::bytecode::{Flag, VMReg};
+use runtime::vm::bytecode::{Flag, VMRegister};
 use runtime::vm::encoders::Encode;
 
 // CPUID.1:ECX[31]
@@ -25,7 +25,7 @@ pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>>
     b.extend(discard());
     b.extend(immediate(HYPERVISOR_PRESENT_BIT));
     b.extend(shr(None, None));
-    b.extend(store_register(VMReg::R8));
+    b.extend(store_register(VMRegister::R8));
     b.extend(discard());
     b.extend(discard());
 
@@ -40,19 +40,19 @@ pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>>
     b.extend(sub(None, None));
     b.extend(discard());
     b.extend(flag(engine, Flag::Carry));
-    b.extend(and(Some(VMReg::R8), None));
-    b.extend(accumulate_immediate(engine, VMReg::Vp0, None, 0, expected));
+    b.extend(and(Some(VMRegister::R8), None));
+    b.extend(accumulate_immediate(engine, VMRegister::Vp0, None, 0, expected));
 
     // Measure the execution time of a CPUID instruction:
     b.extend(timestamp());
-    b.extend(store_register(VMReg::R8));
+    b.extend(store_register(VMRegister::R8));
     b.extend(cpuid(0, 0));
     b.extend(discard());
     b.extend(discard());
     b.extend(discard());
     b.extend(discard());
     b.extend(timestamp());
-    b.extend(sub(None, Some(VMReg::R8)));
+    b.extend(sub(None, Some(VMRegister::R8)));
 
     // Corrupt the fingerprint when CPUID executes too quickly:
     b.extend(immediate(CPUID_TIMING_SHIFT));
@@ -61,13 +61,13 @@ pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>>
     b.extend(sub(None, None));
     b.extend(discard());
     b.extend(flag(engine, Flag::Carry));
-    b.extend(accumulate_immediate(engine, VMReg::Vp0, None, 0, expected));
+    b.extend(accumulate_immediate(engine, VMRegister::Vp0, None, 0, expected));
 
     // Corrupt the fingerprint when RCPSS carries more than a hardware 12-bit mantissa:
     b.extend(reciprocal(RECIPROCAL_PROBE_INPUT));
     b.extend(immediate(RECIPROCAL_MANTISSA_MASK));
     b.extend(and(None, None));
-    b.extend(accumulate_immediate(engine, VMReg::Vp0, None, 0, expected));
+    b.extend(accumulate_immediate(engine, VMRegister::Vp0, None, 0, expected));
 
     b
 }

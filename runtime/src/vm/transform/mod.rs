@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::mem;
 
 use crate::runtime::Runtime;
-use crate::vm::bytecode::{VMReg, VMWidth};
+use crate::vm::bytecode::{VMRegister, VMWidth};
 use crate::vm::encoders::store_register::StoreRegister;
 use crate::vm::encoders::Depth;
 use crate::vm::{
@@ -127,7 +127,7 @@ fn scan(
 }
 
 /// Whether `register` is written before it is read in the slice.
-fn overwritten(operations: &[Box<dyn Encode>], register: VMReg) -> bool {
+fn overwritten(operations: &[Box<dyn Encode>], register: VMRegister) -> bool {
     for operation in operations {
         // Check if conditional since writes inside are not guaranteed
         if operation.is_branch() {
@@ -166,14 +166,14 @@ fn branches(atom: &Vec<Box<dyn Encode>>) -> bool {
 }
 
 /// Extracts register read and write sets for an atom.
-fn effects(atom: &Vec<Box<dyn Encode>>) -> (HashSet<VMReg>, HashSet<VMReg>) {
+fn effects(atom: &Vec<Box<dyn Encode>>) -> (HashSet<VMRegister>, HashSet<VMRegister>) {
     let mut reads = HashSet::new();
     let mut writes = HashSet::new();
 
     for op in atom {
         for effect in op.reads() {
             if let Effect::Register(r) = effect {
-                if r != VMReg::None {
+                if r != VMRegister::None {
                     reads.insert(r);
                 }
             }
@@ -181,7 +181,7 @@ fn effects(atom: &Vec<Box<dyn Encode>>) -> (HashSet<VMReg>, HashSet<VMReg>) {
 
         for effect in op.writes() {
             if let Effect::Register(r) = effect {
-                if r != VMReg::None {
+                if r != VMRegister::None {
                     writes.insert(r);
                 }
             }
@@ -196,8 +196,8 @@ pub fn vacant(
     atoms: &[Vec<Box<dyn Encode>>],
     pair: usize,
     count: usize,
-    live: &HashSet<VMReg>,
-) -> Option<Vec<VMReg>> {
+    live: &HashSet<VMRegister>,
+) -> Option<Vec<VMRegister>> {
     let (taken, _) = effects(&atoms[pair]);
     let mut result = Vec::with_capacity(count);
     let mut scanned = HashSet::new();

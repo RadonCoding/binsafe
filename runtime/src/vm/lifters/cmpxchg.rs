@@ -1,6 +1,6 @@
 use iced_x86::{Instruction, OpKind};
 
-use crate::vm::bytecode::{Flag, VMCondition, VMLogic, VMMem, VMReg};
+use crate::vm::bytecode::{Flag, VMCondition, VMLogic, VMMemory, VMRegister};
 use crate::vm::encoders::block::Block;
 use crate::vm::encoders::{
     compare_exchange::CompareExchange, discard::Discard, load_address::LoadAddress,
@@ -8,9 +8,12 @@ use crate::vm::encoders::{
 };
 use crate::vm::lifters::operation_width;
 
-pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
+pub fn encode(
+    mapper: &mut crate::mapper::Mapper,
+    instruction: &Instruction,
+) -> Option<Vec<Box<dyn Encode>>> {
     let destination_width = operation_width(instruction, 0);
-    let source_register = VMReg::from(instruction.op1_register());
+    let source_register = VMRegister::from(instruction.op1_register());
 
     let mut operations = Vec::<Box<dyn Encode>>::new();
 
@@ -18,29 +21,29 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
         OpKind::Memory => {
             operations.push(Box::new(LoadRegister {
                 width: destination_width,
-                source: VMReg::Rax,
+                source: VMRegister::Rax,
             }));
             operations.push(Box::new(LoadRegister {
                 width: destination_width,
                 source: source_register,
             }));
             operations.push(Box::new(LoadAddress {
-                source: VMMem::from(instruction),
+                source: VMMemory::from(instruction),
             }));
             operations.push(Box::new(CompareExchange {
                 width: destination_width,
             }));
             operations.push(Box::new(StoreRegister {
                 width: destination_width,
-                destination: VMReg::Rax,
+                destination: VMRegister::Rax,
             }));
         }
         OpKind::Register => {
-            let destination_register = VMReg::from(instruction.op0_register());
+            let destination_register = VMRegister::from(instruction.op0_register());
 
             operations.push(Box::new(LoadRegister {
                 width: destination_width,
-                source: VMReg::Rax,
+                source: VMRegister::Rax,
             }));
             operations.push(Box::new(LoadRegister {
                 width: destination_width,
@@ -57,7 +60,7 @@ pub fn encode(mapper: &mut crate::mapper::Mapper, instruction: &Instruction) -> 
             }));
             operations.push(Box::new(StoreRegister {
                 width: destination_width,
-                destination: VMReg::Rax,
+                destination: VMRegister::Rax,
             }));
 
             let body = vec![

@@ -8,7 +8,7 @@ use crate::protections::virtualization::language::{
     call, compute_memory, load_register, release, reserve, store_register,
 };
 use runtime::runtime::FnDef;
-use runtime::vm::bytecode::{VMMem, VMReg, VMSeg, VMWidth};
+use runtime::vm::bytecode::{VMMemory, VMRegister, VMSegment, VMWidth};
 use runtime::vm::encoders::load_address::LoadAddress;
 use runtime::vm::encoders::load_immediate::LoadImmediate;
 use runtime::vm::encoders::load_register::LoadRegister;
@@ -18,15 +18,19 @@ use runtime::vm::encoders::store_memory::StoreMemory;
 use runtime::vm::encoders::store_register::StoreRegister;
 use runtime::vm::encoders::Encode;
 
-pub fn print(engine: &mut Engine, message: &str, register: Option<VMReg>) -> Vec<Box<dyn Encode>> {
-    const VOLATILE: &[VMReg] = &[
-        VMReg::Rax,
-        VMReg::Rcx,
-        VMReg::Rdx,
-        VMReg::R8,
-        VMReg::R9,
-        VMReg::R10,
-        VMReg::R11,
+pub fn print(
+    engine: &mut Engine,
+    message: &str,
+    register: Option<VMRegister>,
+) -> Vec<Box<dyn Encode>> {
+    const VOLATILE: &[VMRegister] = &[
+        VMRegister::Rax,
+        VMRegister::Rcx,
+        VMRegister::Rdx,
+        VMRegister::R8,
+        VMRegister::R9,
+        VMRegister::R10,
+        VMRegister::R11,
     ];
 
     let mut instructions = Vec::<Box<dyn Encode>>::new();
@@ -43,37 +47,43 @@ pub fn print(engine: &mut Engine, message: &str, register: Option<VMReg>) -> Vec
 
     instructions.extend(reserve(length as u64));
 
-    instructions.extend(write_string(VMReg::Rsp, 0, message));
+    instructions.extend(write_string(VMRegister::Rsp, 0, message));
 
     let mut offset = message.len();
 
     if register.is_some() {
-        instructions.extend(write_byte(VMReg::Rsp, offset as i32, b' '));
+        instructions.extend(write_byte(VMRegister::Rsp, offset as i32, b' '));
 
         offset += 1;
 
         instructions.extend(compute_memory(
-            VMReg::Rsp,
-            VMReg::None,
+            VMRegister::Rsp,
+            VMRegister::None,
             1,
             offset as i32,
-            VMSeg::None,
+            VMSegment::None,
         ));
-        instructions.extend(store_register(VMReg::Rcx));
-        instructions.extend(store_register(VMReg::Rdx));
+        instructions.extend(store_register(VMRegister::Rcx));
+        instructions.extend(store_register(VMRegister::Rdx));
         instructions.extend(call(engine, FnDef::Format));
 
         offset += 16;
 
-        instructions.extend(write_byte(VMReg::Rsp, offset as i32, b'\n'));
-        instructions.extend(write_byte(VMReg::Rsp, (offset + 1) as i32, 0));
+        instructions.extend(write_byte(VMRegister::Rsp, offset as i32, b'\n'));
+        instructions.extend(write_byte(VMRegister::Rsp, (offset + 1) as i32, 0));
     } else {
-        instructions.extend(write_byte(VMReg::Rsp, offset as i32, b'\n'));
-        instructions.extend(write_byte(VMReg::Rsp, (offset + 1) as i32, 0));
+        instructions.extend(write_byte(VMRegister::Rsp, offset as i32, b'\n'));
+        instructions.extend(write_byte(VMRegister::Rsp, (offset + 1) as i32, 0));
     }
 
-    instructions.extend(compute_memory(VMReg::Rsp, VMReg::None, 1, 0, VMSeg::None));
-    instructions.extend(store_register(VMReg::Rcx));
+    instructions.extend(compute_memory(
+        VMRegister::Rsp,
+        VMRegister::None,
+        1,
+        0,
+        VMSegment::None,
+    ));
+    instructions.extend(store_register(VMRegister::Rcx));
     instructions.extend(call(engine, FnDef::Print));
 
     instructions.extend(release(length as u64));
@@ -85,19 +95,19 @@ pub fn print(engine: &mut Engine, message: &str, register: Option<VMReg>) -> Vec
     instructions
 }
 
-fn write_byte(base: VMReg, displacement: i32, byte: u8) -> Vec<Box<dyn Encode>> {
+fn write_byte(base: VMRegister, displacement: i32, byte: u8) -> Vec<Box<dyn Encode>> {
     vec![
         Box::new(LoadImmediate {
             width: VMWidth::Lower8,
             source: vec![byte],
         }),
         Box::new(LoadAddress {
-            source: VMMem {
+            source: VMMemory {
                 base,
-                index: VMReg::None,
+                index: VMRegister::None,
                 scale: 1,
                 displacement,
-                segment: VMSeg::None,
+                segment: VMSegment::None,
             },
         }),
         Box::new(StoreMemory {
@@ -106,7 +116,7 @@ fn write_byte(base: VMReg, displacement: i32, byte: u8) -> Vec<Box<dyn Encode>> 
     ]
 }
 
-fn write_bytes(base: VMReg, displacement: i32, bytes: &[u8]) -> Vec<Box<dyn Encode>> {
+fn write_bytes(base: VMRegister, displacement: i32, bytes: &[u8]) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::new();
 
     for (i, &b) in bytes.iter().enumerate() {
@@ -115,6 +125,6 @@ fn write_bytes(base: VMReg, displacement: i32, bytes: &[u8]) -> Vec<Box<dyn Enco
     instructions
 }
 
-fn write_string(base: VMReg, displacement: i32, string: &str) -> Vec<Box<dyn Encode>> {
+fn write_string(base: VMRegister, displacement: i32, string: &str) -> Vec<Box<dyn Encode>> {
     write_bytes(base, displacement, string.as_bytes())
 }

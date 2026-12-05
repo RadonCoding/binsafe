@@ -9,7 +9,7 @@ use crate::{
     runtime::Runtime,
     utils::register_of_size,
     vm::{
-        bytecode::{VMCode, VMPrecision, VMReg, VMWidth},
+        bytecode::{VMCode, VMPrecision, VMRegister, VMWidth},
         handlers::{
             self,
             semantic::{
@@ -427,7 +427,7 @@ impl Lowering<'_> {
             &Node::Flag(flag) => {
                 let dst = self.allocator.acquire(rt, &[], &[]);
 
-                register::load(rt, r12, dst, VMReg::Flags);
+                register::load(rt, r12, dst, VMRegister::Flags);
 
                 let bit = rt.mapper.index(flag) as i32;
 
@@ -1309,7 +1309,7 @@ impl Lowering<'_> {
         rt.asm.shl(index, 0x5).unwrap();
 
         let base = self.allocator.acquire(rt, &[], &[index]);
-        register::load(rt, r12, base, VMReg::VVector);
+        register::load(rt, r12, base, VMRegister::VVector);
 
         match width {
             VMWidth::Lower64 => {
@@ -1616,7 +1616,7 @@ impl Lowering<'_> {
         rt.asm.shl(index, 0x5).unwrap();
 
         let base = self.allocator.acquire(rt, &pinned(&[value]), &[index]);
-        register::load(rt, r12, base, VMReg::VVector);
+        register::load(rt, r12, base, VMRegister::VVector);
 
         match width {
             VMWidth::Lower64 => {
@@ -1657,7 +1657,7 @@ impl Lowering<'_> {
         rt.asm.shl(index, 0x5).unwrap();
 
         let base = self.allocator.acquire(rt, &pinned(&[value]), &[index]);
-        register::load(rt, r12, base, VMReg::VVector);
+        register::load(rt, r12, base, VMRegister::VVector);
 
         match width {
             VMWidth::Lower64 => {
@@ -1826,7 +1826,7 @@ impl Lowering<'_> {
     fn compile_flags(&mut self, rt: &mut Runtime, flags: &Flags) {
         let register = self.allocator.acquire(rt, &[], &[]);
 
-        register::load(rt, r12, register, VMReg::Flags);
+        register::load(rt, r12, register, VMRegister::Flags);
 
         rt.asm
             .mov(
@@ -1871,7 +1871,7 @@ impl Lowering<'_> {
                     )
                     .unwrap();
 
-                register::store(rt, r12, VMReg::Flags, register);
+                register::store(rt, r12, VMRegister::Flags, register);
 
                 self.allocator.untrack_register(register);
             }
@@ -1894,12 +1894,12 @@ impl Lowering<'_> {
                     .unwrap();
 
                 let current = self.allocator.acquire(rt, &[], &[selector, register]);
-                register::load(rt, r12, current, VMReg::Flags);
+                register::load(rt, r12, current, VMRegister::Flags);
 
                 rt.asm.test(selector, selector).unwrap();
                 rt.asm.cmovz(register, current).unwrap();
 
-                register::store(rt, r12, VMReg::Flags, register);
+                register::store(rt, r12, VMRegister::Flags, register);
             }
         }
     }

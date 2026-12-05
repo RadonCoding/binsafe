@@ -11,7 +11,7 @@ use crate::{
     mapper::{mapped, Mappable, Mapper},
     vm::{
         self,
-        bytecode::{VMCode, VMReg, VMVec},
+        bytecode::{VMCode, VMRegister, VMVector},
         handlers::semantic,
     },
 };
@@ -912,8 +912,8 @@ impl Runtime {
         self.define_data_byte(DataDef::VehStart, 0x0);
         self.define_data_byte(DataDef::VehEnd, 0x0);
 
-        self.define_data_bytes(DataDef::VmGlobalRegisters, &[0u8; VMReg::COUNT * 8]);
-        self.define_data_bytes(DataDef::VmGlobalVectors, &[0u8; VMVec::COUNT * 32]);
+        self.define_data_bytes(DataDef::VmGlobalRegisters, &[0u8; VMRegister::COUNT * 8]);
+        self.define_data_bytes(DataDef::VmGlobalVectors, &[0u8; VMVector::COUNT * 32]);
 
         self.define_data_dword(DataDef::VmRegistersTlsIndex, 0);
         self.define_data_dword(DataDef::VmKeyTlsIndex, 0);

@@ -1,7 +1,7 @@
 use std::{collections::HashMap, ffi::c_void, ptr};
 
 use crate::{constants::VIRTUAL_VECTORS, NATIVE_REGISTRY, VIRTUAL_REGISTRY, XSTATE_AVX};
-use runtime::vm::bytecode::{Flag, VMReg, VMVec};
+use runtime::vm::bytecode::{Flag, VMRegister, VMVector};
 use windows::Win32::{
     Foundation::EXCEPTION_SINGLE_STEP,
     System::{
@@ -69,53 +69,53 @@ pub unsafe extern "system" fn native_handler(info: *mut EXCEPTION_POINTERS) -> i
     EXCEPTION_CONTINUE_SEARCH
 }
 
-pub fn write_register(context: &mut CONTEXT, register: VMReg, value: u64) {
+pub fn write_register(context: &mut CONTEXT, register: VMRegister, value: u64) {
     match register {
-        VMReg::Rax => context.Rax = value,
-        VMReg::Rcx => context.Rcx = value,
-        VMReg::Rdx => context.Rdx = value,
-        VMReg::Rbx => context.Rbx = value,
-        VMReg::Rsp => context.Rsp = value,
-        VMReg::Rbp => context.Rbp = value,
-        VMReg::Rsi => context.Rsi = value,
-        VMReg::Rdi => context.Rdi = value,
-        VMReg::R8 => context.R8 = value,
-        VMReg::R9 => context.R9 = value,
-        VMReg::R10 => context.R10 = value,
-        VMReg::R11 => context.R11 = value,
-        VMReg::R12 => context.R12 = value,
-        VMReg::R13 => context.R13 = value,
-        VMReg::R14 => context.R14 = value,
-        VMReg::R15 => context.R15 = value,
-        VMReg::Flags => context.EFlags = value as u32,
+        VMRegister::Rax => context.Rax = value,
+        VMRegister::Rcx => context.Rcx = value,
+        VMRegister::Rdx => context.Rdx = value,
+        VMRegister::Rbx => context.Rbx = value,
+        VMRegister::Rsp => context.Rsp = value,
+        VMRegister::Rbp => context.Rbp = value,
+        VMRegister::Rsi => context.Rsi = value,
+        VMRegister::Rdi => context.Rdi = value,
+        VMRegister::R8 => context.R8 = value,
+        VMRegister::R9 => context.R9 = value,
+        VMRegister::R10 => context.R10 = value,
+        VMRegister::R11 => context.R11 = value,
+        VMRegister::R12 => context.R12 = value,
+        VMRegister::R13 => context.R13 = value,
+        VMRegister::R14 => context.R14 = value,
+        VMRegister::R15 => context.R15 = value,
+        VMRegister::Flags => context.EFlags = value as u32,
         _ => {}
     }
 }
 
-pub fn read_register(context: &CONTEXT, register: VMReg) -> u64 {
+pub fn read_register(context: &CONTEXT, register: VMRegister) -> u64 {
     match register {
-        VMReg::Rax => context.Rax,
-        VMReg::Rcx => context.Rcx,
-        VMReg::Rdx => context.Rdx,
-        VMReg::Rbx => context.Rbx,
-        VMReg::Rsp => context.Rsp,
-        VMReg::Rbp => context.Rbp,
-        VMReg::Rsi => context.Rsi,
-        VMReg::Rdi => context.Rdi,
-        VMReg::R8 => context.R8,
-        VMReg::R9 => context.R9,
-        VMReg::R10 => context.R10,
-        VMReg::R11 => context.R11,
-        VMReg::R12 => context.R12,
-        VMReg::R13 => context.R13,
-        VMReg::R14 => context.R14,
-        VMReg::R15 => context.R15,
-        VMReg::Flags => context.EFlags as u64,
+        VMRegister::Rax => context.Rax,
+        VMRegister::Rcx => context.Rcx,
+        VMRegister::Rdx => context.Rdx,
+        VMRegister::Rbx => context.Rbx,
+        VMRegister::Rsp => context.Rsp,
+        VMRegister::Rbp => context.Rbp,
+        VMRegister::Rsi => context.Rsi,
+        VMRegister::Rdi => context.Rdi,
+        VMRegister::R8 => context.R8,
+        VMRegister::R9 => context.R9,
+        VMRegister::R10 => context.R10,
+        VMRegister::R11 => context.R11,
+        VMRegister::R12 => context.R12,
+        VMRegister::R13 => context.R13,
+        VMRegister::R14 => context.R14,
+        VMRegister::R15 => context.R15,
+        VMRegister::Flags => context.EFlags as u64,
         _ => 0,
     }
 }
 
-pub unsafe fn write_vectors(context: &mut CONTEXT, vectors: &HashMap<VMVec, [u128; 2]>) {
+pub unsafe fn write_vectors(context: &mut CONTEXT, vectors: &HashMap<VMVector, [u128; 2]>) {
     let upper = LocateXStateFeature(context, XSTATE_AVX, None) as *mut M128A;
 
     for (&vector, &value) in vectors {
@@ -133,7 +133,7 @@ pub unsafe fn write_vectors(context: &mut CONTEXT, vectors: &HashMap<VMVec, [u12
     }
 }
 
-pub unsafe fn read_vectors(context: &mut CONTEXT) -> HashMap<VMVec, [u128; 2]> {
+pub unsafe fn read_vectors(context: &mut CONTEXT) -> HashMap<VMVector, [u128; 2]> {
     let upper = LocateXStateFeature(context, XSTATE_AVX, None) as *const M128A;
 
     VIRTUAL_VECTORS

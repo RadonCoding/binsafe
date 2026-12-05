@@ -6,7 +6,7 @@ use iced_x86::code_asm::{
 use crate::{
     runtime::{DataDef, FnDef, Runtime},
     vm::{
-        bytecode::VMReg,
+        bytecode::VMRegister,
         utils::{self},
     },
     VM_CIPHER_ROUNDS,
@@ -49,9 +49,9 @@ pub fn build(rt: &mut Runtime) {
     rt.asm.mov(r13, rcx).unwrap();
 
     // mov r14, [r12 + ...]
-    utils::register::load(rt, r12, r14, VMReg::BPointer);
+    utils::register::load(rt, r12, r14, VMRegister::BPointer);
     // mov r15, [r12 + ...]
-    utils::register::load(rt, r12, r15, VMReg::BLength);
+    utils::register::load(rt, r12, r15, VMRegister::BLength);
 
     // lea rbx, [r14 + 0x4]
     rt.asm.lea(rbx, ptr(r14 + 0x4)).unwrap();
