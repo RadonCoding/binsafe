@@ -20,12 +20,7 @@ pub fn ground<R: Rng + ?Sized>(
 }
 
 /// Builds an opaque predicate equal to `target`.
-fn opaque<R: Rng + ?Sized>(
-    target: u64,
-    addend: u64,
-    multiplier: u64,
-    rng: &mut R,
-) -> Expression {
+fn opaque<R: Rng + ?Sized>(target: u64, addend: u64, multiplier: u64, rng: &mut R) -> Expression {
     let mut predicate = term(target, addend, multiplier, rng);
 
     let rounds = rng.gen_range(0..=1);
@@ -82,12 +77,7 @@ fn pad<R: Rng + ?Sized>(
 }
 
 /// Builds a term over [`VMRegister::VImmAdd`] or [`VMRegister::VImmMul`] equal to `target`.
-fn term<R: Rng + ?Sized>(
-    target: u64,
-    addend: u64,
-    multiplier: u64,
-    rng: &mut R,
-) -> Expression {
+fn term<R: Rng + ?Sized>(target: u64, addend: u64, multiplier: u64, rng: &mut R) -> Expression {
     let (register, value) = match rng.gen_range(0..2) {
         0 => (VMRegister::VImmAdd, addend),
         _ => (VMRegister::VImmMul, inverse(multiplier)),
