@@ -21,7 +21,7 @@ pub fn operation() -> Program {
                 VMWidth::SLower8,
             ],
             |width| {
-                b.outputs(vec![b.read_register(width)], width);
+                b.outputs(vec![b.read_operand(width)], width);
             },
         );
     })

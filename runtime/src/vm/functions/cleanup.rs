@@ -46,7 +46,7 @@ pub fn build(rt: &mut Runtime) {
     // mov gs:[0x1480 + r12*8], 0x0
     rt.asm.mov(qword_ptr(0x1480 + r12 * 8).gs(), 0x0).unwrap();
 
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
     {
         use iced_x86::code_asm::{r12, r13, r8, r8d, rax, rdx, rsp};
 

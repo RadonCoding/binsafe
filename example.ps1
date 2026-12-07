@@ -1,3 +1,4 @@
+
 using namespace System.IO
 using namespace System.Collections.Generic
 
@@ -15,21 +16,21 @@ $Configuration = "debug"
 
 $Parameters = [List[string]]::new()
 
-$Profile = $false
+$Features = [List[string]]::new()
 
-foreach ($argument in $Arguments) {
-    if ($argument -in @("debug", "release")) {
-        $Configuration = $argument
+foreach ($Argument in $Arguments) {
+    if ($Argument -in @("debug", "release")) {
+        $Configuration = $Argument
     }
-    elseif ($argument -eq "profile") {
-        $Profile = $true
+    elseif ($Argument -in @("profile", "trace")) {
+        $Features.Add($Argument)
     }
     else {
-        $Parameters.Add($argument)
+        $Parameters.Add($Argument)
     }
 }
 
-$language = Split-Path (Split-Path $Example -Parent) -Leaf
+$Language = Split-Path (Split-Path $Example -Parent) -Leaf
 
 $Build = @("build", "--bin", "obfuscator")
 
@@ -37,75 +38,75 @@ if ($Configuration -eq "release") {
     $Build += "--release"
 }
 
-if ($Profile) {
-    $Build += @("--features", "profile")
+if ($Features.Count -gt 0) {
+    $Build += @("--features", ($Features -join ","))
 }
 
 cargo @Build
 
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-switch ($language) {
+switch ($Language) {
     "rust" {
-        $manifest = Join-Path $Example.FullName "Cargo.toml"
+        $Manifest = Join-Path $Example.FullName "Cargo.toml"
 
         if ($Configuration -eq "release") {
-            cargo build --manifest-path $manifest --release
+            cargo build --manifest-path $Manifest --release
         }
         else {
-            cargo build --manifest-path $manifest
+            cargo build --manifest-path $Manifest
         }
 
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-        $metadata = cargo metadata --manifest-path $manifest --format-version 1 --no-deps | ConvertFrom-Json
+        $Metadata = cargo metadata --manifest-path $Manifest --format-version 1 --no-deps | ConvertFrom-Json
 
-        $manifest = [Path]::GetFullPath($manifest)
+        $Manifest = [Path]::GetFullPath($Manifest)
 
-        $package = $metadata.packages |
-        Where-Object { [Path]::GetFullPath($_.manifest_path) -eq $manifest } |
+        $Package = $Metadata.packages |
+        Where-Object { [Path]::GetFullPath($_.manifest_path) -eq $Manifest } |
         Select-Object -First 1
 
-        $target = $package.targets |
+        $Target = $Package.targets |
         Where-Object { $_.kind -contains "bin" } |
         Select-Object -First 1
 
-        $source = Join-Path $metadata.target_directory "$Configuration/$($target.name).exe"
+        $Source = Join-Path $Metadata.target_directory "$Configuration/$($Target.name).exe"
     }
 
     "cpp" {
-        $main = Join-Path $Example.FullName "main.cpp"
-        $source = Join-Path $Example.Parent.Parent.FullName "$($Example.Name).exe"
+        $Main = Join-Path $Example.FullName "main.cpp"
+        $Source = Join-Path $Example.Parent.Parent.FullName "$($Example.Name).exe"
 
         if ($Configuration -eq "release") {
-            g++ $main -o $source -O2
+            g++ $Main -o $Source -O2
         }
         else {
-            g++ $main -o $source -O0 -g
+            g++ $Main -o $Source -O0 -g
         }
 
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 
     default {
-        throw "Unsupported language: $language"
+        throw "Unsupported language: $Language"
     }
 }
 
-$source = [Path]::GetFullPath($source)
-$obfuscator = Join-Path $PWD "target/$Configuration/obfuscator.exe"
+$Source = [Path]::GetFullPath($Source)
+$Obfuscator = Join-Path $PWD "target/$Configuration/obfuscator.exe"
 
-& $obfuscator @Parameters $source
+& $Obfuscator @Parameters $Source
 
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$destination = [Path]::ChangeExtension($source, ".protected.exe")
+$Destination = [Path]::ChangeExtension($Source, ".protected.exe")
 
-& $destination
+& $Destination
 
-$code = $LASTEXITCODE
+$Code = $LASTEXITCODE
 
-# Remove-Item $source -Force -ErrorAction SilentlyContinue
-# Remove-Item $destination -Force -ErrorAction SilentlyContinue
+# Remove-Item $Source -Force -ErrorAction SilentlyContinue
+# Remove-Item $Destination -Force -ErrorAction SilentlyContinue
 
-exit $code
+exit $Code

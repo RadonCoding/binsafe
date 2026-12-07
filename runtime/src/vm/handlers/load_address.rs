@@ -11,8 +11,8 @@ pub fn operation(rt: &mut Runtime) -> Program {
     let gs = vec![rt.mapper.index(VMSegment::Gs) as u64];
 
     builder::build(|b| {
-        let base = b.read_register(VMWidth::Lower64);
-        let index = b.read_register(VMWidth::Lower64);
+        let base = b.read_operand(VMWidth::Lower64);
+        let index = b.read_operand(VMWidth::Lower64);
         let scale = b.read(VMWidth::Lower8);
         let displacement = b.immediate(VMWidth::SLower32);
 

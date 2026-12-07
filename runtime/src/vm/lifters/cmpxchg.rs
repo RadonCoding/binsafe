@@ -1,6 +1,6 @@
 use iced_x86::{Instruction, OpKind};
 
-use crate::vm::bytecode::{Flag, VMCondition, VMLogic, VMMemory, VMRegister};
+use crate::vm::bytecode::{Expression, Flag, VMMemory, VMRegister};
 use crate::vm::encoders::block::Block;
 use crate::vm::encoders::{
     compare_exchange::CompareExchange, discard::Discard, load_address::LoadAddress,
@@ -9,7 +9,7 @@ use crate::vm::encoders::{
 use crate::vm::lifters::operation_width;
 
 pub fn encode(
-    mapper: &mut crate::mapper::Mapper,
+    _mapper: &mut crate::mapper::Mapper,
     instruction: &Instruction,
 ) -> Option<Vec<Box<dyn Encode>>> {
     let destination_width = operation_width(instruction, 0);
@@ -85,11 +85,7 @@ pub fn encode(
                     keys: Default::default(),
                 }),
             ];
-            operations.push(Box::new(Block::skip(
-                VMLogic::SAND,
-                vec![VMCondition::cmp(mapper, Flag::Zero, 0)],
-                body,
-            )));
+            operations.push(Box::new(Block::skip(Expression::cmp(Flag::Zero, 0), body)));
         }
         _ => unreachable!(),
     }

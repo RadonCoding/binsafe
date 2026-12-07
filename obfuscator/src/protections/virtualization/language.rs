@@ -1,6 +1,6 @@
 use crate::engine::Engine;
 use runtime::runtime::{DataDef, FnDef, ImportDef};
-use runtime::vm::bytecode::{Flag, VMCondition, VMLogic, VMMemory, VMRegister, VMSegment, VMWidth};
+use runtime::vm::bytecode::{Expression, Flag, VMAction, VMMemory, VMRegister, VMSegment, VMWidth};
 use runtime::vm::encoders::add::Add;
 use runtime::vm::encoders::and::And;
 use runtime::vm::encoders::block::{Block, Jump, Target};
@@ -42,7 +42,7 @@ pub fn immediate(value: u64) -> Vec<Box<dyn Encode>> {
 pub fn skip<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
     engine: &mut Engine,
     register: VMRegister,
-    condition: VMCondition,
+    condition: Expression,
     body: F,
 ) -> Vec<Box<dyn Encode>> {
     let body = body(engine);
@@ -62,7 +62,7 @@ pub fn skip<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
         keys: Default::default(),
     }));
     instructions.push(Box::new(Discard::new()));
-    instructions.push(Box::new(Block::skip(VMLogic::SAND, vec![condition], body)));
+    instructions.push(Box::new(Block::skip(condition, body)));
     instructions
 }
 
@@ -118,11 +118,10 @@ pub fn foreach<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
         source: vec![0, 0],
         keys: Default::default(),
     }));
-    operations.push(Box::new(Branch {
-        logic: VMLogic::SAND,
-        conditions: vec![VMCondition::cmp(&mut engine.rt.mapper, Flag::Carry, 1)],
-        keys: Default::default(),
-    }));
+    operations.push(Box::new(Branch::when(
+        VMAction::Skip,
+        Expression::cmp(Flag::Carry, 1),
+    )));
 
     jumps.push(Jump {
         source,
@@ -133,7 +132,7 @@ pub fn foreach<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
 
     match bound {
         Bound::Register(register) => {
-            let condition = VMCondition::cmp(&mut engine.rt.mapper, Flag::Zero, 1);
+            let condition = Expression::cmp(Flag::Zero, 1);
             skip(engine, register, condition, |_| vec![block])
         }
         Bound::Immediate(_) => vec![block],
@@ -143,7 +142,7 @@ pub fn foreach<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
 pub fn repeat<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
     engine: &mut Engine,
     register: VMRegister,
-    condition: VMCondition,
+    condition: Expression,
     body: F,
 ) -> Vec<Box<dyn Encode>> {
     let destination = Label::destination();
@@ -176,11 +175,7 @@ pub fn repeat<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
         source: vec![0, 0],
         keys: Default::default(),
     }));
-    operations.push(Box::new(Branch {
-        logic: VMLogic::SAND,
-        conditions: vec![condition],
-        keys: Default::default(),
-    }));
+    operations.push(Box::new(Branch::when(VMAction::Skip, condition)));
 
     vec![Box::new(Block::new(
         operations,
@@ -214,11 +209,10 @@ pub fn forever<F: FnOnce(&mut Engine) -> Vec<Box<dyn Encode>>>(
         source: vec![0, 0],
         keys: Default::default(),
     }));
-    operations.push(Box::new(Branch {
-        logic: VMLogic::SAND,
-        conditions: vec![VMCondition::cmp(&mut engine.rt.mapper, Flag::Carry, 1)],
-        keys: Default::default(),
-    }));
+    operations.push(Box::new(Branch::when(
+        VMAction::Skip,
+        Expression::cmp(Flag::Carry, 1),
+    )));
 
     vec![Box::new(Block::new(
         operations,
@@ -432,14 +426,14 @@ pub fn release(amount: u64) -> Vec<Box<dyn Encode>> {
     ]
 }
 
-pub fn invoke(engine: &mut Engine, target: VMRegister) -> Vec<Box<dyn Encode>> {
+pub fn invoke(_engine: &mut Engine, target: VMRegister) -> Vec<Box<dyn Encode>> {
     vec![
         Box::new(LoadRegister {
             width: VMWidth::Lower64,
             source: target,
             keys: Default::default(),
         }),
-        Box::new(Branch::call(&mut engine.rt.mapper)),
+        Box::new(Branch::call()),
     ]
 }
 
@@ -466,7 +460,7 @@ pub fn call(engine: &mut Engine, def: FnDef) -> Vec<Box<dyn Encode>> {
             },
             keys: Default::default(),
         }),
-        Box::new(Branch::call(&mut engine.rt.mapper)),
+        Box::new(Branch::call()),
     ]
 }
 

@@ -45,12 +45,12 @@ pub fn release_global(rt: &mut Runtime) {
     release(rt, BoolDef::IsLocked);
 }
 
-#[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
 pub fn acquire_debug(rt: &mut Runtime, scratch: AsmRegister8, label: Option<&mut CodeLabel>) {
     acquire(rt, scratch, label, BoolDef::IsDebugged);
 }
 
-#[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
 pub fn release_debug(rt: &mut Runtime) {
     release(rt, BoolDef::IsDebugged);
 }

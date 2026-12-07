@@ -1,8 +1,8 @@
-#[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
 pub mod format;
 pub mod hash;
-#[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
 pub mod print;
 pub mod resolve;
-#[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
 pub mod strlen;

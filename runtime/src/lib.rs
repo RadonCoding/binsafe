@@ -1,4 +1,4 @@
-#[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
 pub mod debug;
 pub mod functions;
 pub mod mapper;
@@ -17,7 +17,7 @@ pub(crate) use stack;
 
 pub const VM_STACK_SIZE: u64 = 0x100000;
 pub const VM_SCRATCH_SIZE: u64 = 0x1000;
-#[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
 pub const VM_DEBUG_SIZE: u64 = 0x100;
 
 // PUSH imm32 + CALL rel32

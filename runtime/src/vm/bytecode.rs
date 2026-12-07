@@ -10,7 +10,7 @@ use crate::vm::lifters::{
 use crate::vm::snapshot::Snapshots;
 use crate::vm::transform::entangle::Entangle;
 use crate::vm::transform::fuse::Fuse;
-use crate::vm::transform::immediate::Immediate;
+use crate::vm::transform::immediate::{ImmediatePost, ImmediatePre, Schedule};
 use crate::vm::transform::mutation::Mutation;
 use crate::vm::transform::peephole::Peephole;
 use crate::vm::transform::permute::Permute;
@@ -20,6 +20,8 @@ use core::panic;
 use iced_x86::{Instruction, Mnemonic, Register};
 use rand::RngCore;
 use std::any::Any;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 mapped! {
     VMCode {
@@ -409,78 +411,113 @@ impl From<&Instruction> for VMMemory {
 }
 
 mapped! {
-    VMTest {
-        CMP,
-        EQ,
-        NEQ,
+    VMAction {
+        Jump,
+        Call,
+        Skip,
     }
 }
 
 mapped! {
-    VMLogic {
-        JAND, // JUMP AND
-        JOR, // JUMP OR
-        JXOR, // JUMP XOR
+    VMExpression {
+        Flag,
 
-        CAND, // CALL AND
-        COR,// CALL OR
-        CXOR, // CALL XOR
+        Register,
+        Immediate,
 
-        SAND, // SKIP AND
-        SOR,  // SKIP OR
-        SXOR, // SKIP XOR
+        Inv,
+        Not,
+
+        And,
+        Or,
+        Xor,
+        Add,
+        Sub,
+        Mul,
+        Shl,
+        Shr,
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct VMCondition {
-    pub test: VMTest,
-    pub lhs: u8,
-    pub rhs: u8,
+#[derive(Debug, Clone)]
+pub enum Expression {
+    Flag(Flag),
+    Register(VMRegister),
+    Immediate(u64),
+    Inv(Box<Expression>),
+    Not(Box<Expression>),
+    And(Box<Expression>, Box<Expression>),
+    Or(Box<Expression>, Box<Expression>),
+    Xor(Box<Expression>, Box<Expression>),
+    Add(Box<Expression>, Box<Expression>),
+    Sub(Box<Expression>, Box<Expression>),
+    Mul(Box<Expression>, Box<Expression>),
+    Shl(Box<Expression>, Box<Expression>),
+    Shr(Box<Expression>, Box<Expression>),
 }
 
-impl VMCondition {
-    pub fn cmp(mapper: &mut Mapper, lhs: Flag, rhs: u8) -> VMCondition {
-        VMCondition {
-            test: VMTest::CMP,
-            lhs: mapper.index(lhs),
-            rhs,
+impl Expression {
+    pub fn cmp(flag: Flag, value: u8) -> Expression {
+        if value == 1 {
+            Expression::Flag(flag)
+        } else {
+            Expression::Not(Box::new(Expression::Flag(flag)))
         }
     }
 
-    pub fn eq(mapper: &mut Mapper, lhs: Flag, rhs: Flag) -> VMCondition {
-        VMCondition {
-            test: VMTest::EQ,
-            lhs: mapper.index(lhs),
-            rhs: mapper.index(rhs),
-        }
+    pub fn eq(first: Flag, second: Flag) -> Expression {
+        Expression::Not(Box::new(Expression::Xor(
+            Box::new(Expression::Flag(first)),
+            Box::new(Expression::Flag(second)),
+        )))
     }
 
-    pub fn neq(mapper: &mut Mapper, lhs: Flag, rhs: Flag) -> VMCondition {
-        VMCondition {
-            test: VMTest::NEQ,
-            lhs: mapper.index(lhs),
-            rhs: mapper.index(rhs),
-        }
+    pub fn neq(first: Flag, second: Flag) -> Expression {
+        Expression::Xor(
+            Box::new(Expression::Flag(first)),
+            Box::new(Expression::Flag(second)),
+        )
+    }
+
+    pub fn all(conditions: Vec<Expression>) -> Expression {
+        fold(conditions, Expression::And)
+    }
+
+    pub fn any(conditions: Vec<Expression>) -> Expression {
+        fold(conditions, Expression::Or)
+    }
+
+    pub fn parity(conditions: Vec<Expression>) -> Expression {
+        fold(conditions, Expression::Xor)
+    }
+
+    pub fn tautology() -> Expression {
+        Expression::Not(Box::new(Expression::Xor(
+            Box::new(Expression::Flag(Flag::Zero)),
+            Box::new(Expression::Flag(Flag::Zero)),
+        )))
+    }
+
+    pub fn contradiction() -> Expression {
+        Expression::Xor(
+            Box::new(Expression::Flag(Flag::Zero)),
+            Box::new(Expression::Flag(Flag::Zero)),
+        )
     }
 }
 
-impl Encode for VMCondition {
-    fn as_any(&self) -> &dyn Any {
-        self
+fn fold(
+    conditions: Vec<Expression>,
+    combine: fn(Box<Expression>, Box<Expression>) -> Expression,
+) -> Expression {
+    let mut iterator = conditions.into_iter();
+    let mut accumulator = iterator.next().expect("at least one condition");
+
+    for condition in iterator {
+        accumulator = combine(Box::new(accumulator), Box::new(condition));
     }
 
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-
-    fn code(&self) -> Option<VMCode> {
-        None
-    }
-
-    fn encode(&self, rt: &mut Runtime) -> Vec<u8> {
-        vec![rt.mapper.index(self.test), self.lhs, self.rhs]
-    }
+    accumulator
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -686,16 +723,24 @@ pub fn assemble(rt: &mut Runtime, operations: &[Box<dyn Encode>]) -> Vec<u8> {
 }
 
 fn transforms(offset: u64, attestation: bool) -> Vec<Box<dyn Transform>> {
+    let schedule = Rc::new(RefCell::new(Schedule::default()));
+
     vec![
         Box::new(Peephole),
         Box::new(Permute),
         Box::new(Scramble),
-        Box::new(Mutation),
         Box::new(Entangle),
         Box::new(Fuse),
-        Box::new(Immediate {
+        Box::new(ImmediatePre {
             offset,
             attestation,
+            schedule: schedule.clone(),
+        }),
+        Box::new(Mutation {
+            schedule: schedule.clone(),
+        }),
+        Box::new(ImmediatePost {
+            schedule: schedule.clone(),
         }),
         Box::new(Permute),
         Box::new(Peephole),

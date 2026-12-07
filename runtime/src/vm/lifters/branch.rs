@@ -1,6 +1,6 @@
 use iced_x86::{Code, Instruction, OpKind};
 
-use crate::vm::bytecode::{Flag, VMCondition, VMLogic, VMMemory, VMRegister, VMSegment, VMWidth};
+use crate::vm::bytecode::{Expression, Flag, VMAction, VMMemory, VMRegister, VMSegment, VMWidth};
 use crate::vm::encoders::back::Back;
 use crate::vm::encoders::load_address::LoadAddress;
 use crate::vm::encoders::load_immediate::LoadImmediate;
@@ -10,7 +10,7 @@ use crate::vm::encoders::{branch::Branch, Encode};
 use crate::vm::lifters::operation_width;
 
 pub fn encode(
-    mapper: &mut crate::mapper::Mapper,
+    _mapper: &mut crate::mapper::Mapper,
     instruction: &Instruction,
 ) -> Option<Vec<Box<dyn Encode>>> {
     let code = instruction.code();
@@ -25,7 +25,7 @@ pub fn encode(
                         source: source_register,
                         keys: Default::default(),
                     }),
-                    Box::new(Branch::jump(mapper)),
+                    Box::new(Branch::jump()),
                 ])
             }
             OpKind::Memory => Some(vec![
@@ -37,7 +37,7 @@ pub fn encode(
                     width: VMWidth::Lower64,
                     keys: Default::default(),
                 }),
-                Box::new(Branch::jump(mapper)),
+                Box::new(Branch::jump()),
             ]),
             _ => unreachable!(),
         },
@@ -56,7 +56,7 @@ pub fn encode(
                     },
                     keys: Default::default(),
                 }),
-                Box::new(Branch::jump(mapper)),
+                Box::new(Branch::jump()),
             ])
         }
 
@@ -74,7 +74,7 @@ pub fn encode(
                     },
                     keys: Default::default(),
                 }),
-                Box::new(Branch::call(mapper)),
+                Box::new(Branch::call()),
             ])
         }
 
@@ -112,7 +112,7 @@ pub fn encode(
                         source: source_register,
                         keys: Default::default(),
                     }),
-                    Box::new(Branch::call(mapper)),
+                    Box::new(Branch::call()),
                 ])
             }
             OpKind::Memory => Some(vec![
@@ -124,7 +124,7 @@ pub fn encode(
                     width: VMWidth::Lower64,
                     keys: Default::default(),
                 }),
-                Box::new(Branch::call(mapper)),
+                Box::new(Branch::call()),
             ]),
             _ => unreachable!(),
         },
@@ -132,95 +132,53 @@ pub fn encode(
         _ => {
             let displacement = instruction.memory_displacement64().try_into().unwrap();
 
-            let (logic, conditions) = match code {
+            let predicate = match code {
                 // JA = CF=0 AND ZF=0
-                Code::Ja_rel32_64 | Code::Ja_rel8_64 => (
-                    VMLogic::JAND,
-                    vec![
-                        VMCondition::cmp(mapper, Flag::Carry, 0),
-                        VMCondition::cmp(mapper, Flag::Zero, 0),
-                    ],
-                ),
+                Code::Ja_rel32_64 | Code::Ja_rel8_64 => Expression::all(vec![
+                    Expression::cmp(Flag::Carry, 0),
+                    Expression::cmp(Flag::Zero, 0),
+                ]),
                 // JAE = CF=0
-                Code::Jae_rel32_64 | Code::Jae_rel8_64 => (
-                    VMLogic::JAND,
-                    vec![VMCondition::cmp(mapper, Flag::Carry, 0)],
-                ),
+                Code::Jae_rel32_64 | Code::Jae_rel8_64 => Expression::cmp(Flag::Carry, 0),
                 // JB = CF=1
-                Code::Jb_rel32_64 | Code::Jb_rel8_64 => (
-                    VMLogic::JAND,
-                    vec![VMCondition::cmp(mapper, Flag::Carry, 1)],
-                ),
+                Code::Jb_rel32_64 | Code::Jb_rel8_64 => Expression::cmp(Flag::Carry, 1),
                 // JBE = CF=1 OR ZF=1
-                Code::Jbe_rel32_64 | Code::Jbe_rel8_64 => (
-                    VMLogic::JOR,
-                    vec![
-                        VMCondition::cmp(mapper, Flag::Carry, 1),
-                        VMCondition::cmp(mapper, Flag::Zero, 1),
-                    ],
-                ),
+                Code::Jbe_rel32_64 | Code::Jbe_rel8_64 => Expression::any(vec![
+                    Expression::cmp(Flag::Carry, 1),
+                    Expression::cmp(Flag::Zero, 1),
+                ]),
                 // JE = ZF=1
-                Code::Je_rel32_64 | Code::Je_rel8_64 => {
-                    (VMLogic::JAND, vec![VMCondition::cmp(mapper, Flag::Zero, 1)])
-                }
+                Code::Je_rel32_64 | Code::Je_rel8_64 => Expression::cmp(Flag::Zero, 1),
                 // JG = ZF=0 AND SF=OF
-                Code::Jg_rel32_64 | Code::Jg_rel8_64 => (
-                    VMLogic::JAND,
-                    vec![
-                        VMCondition::cmp(mapper, Flag::Zero, 0),
-                        VMCondition::eq(mapper, Flag::Sign, Flag::Overflow),
-                    ],
-                ),
+                Code::Jg_rel32_64 | Code::Jg_rel8_64 => Expression::all(vec![
+                    Expression::cmp(Flag::Zero, 0),
+                    Expression::eq(Flag::Sign, Flag::Overflow),
+                ]),
                 // JGE = SF=OF
-                Code::Jge_rel32_64 | Code::Jge_rel8_64 => (
-                    VMLogic::JAND,
-                    vec![VMCondition::eq(mapper, Flag::Sign, Flag::Overflow)],
-                ),
+                Code::Jge_rel32_64 | Code::Jge_rel8_64 => {
+                    Expression::eq(Flag::Sign, Flag::Overflow)
+                }
                 // JL = SF<>OF
-                Code::Jl_rel32_64 | Code::Jl_rel8_64 => (
-                    VMLogic::JAND,
-                    vec![VMCondition::neq(mapper, Flag::Sign, Flag::Overflow)],
-                ),
+                Code::Jl_rel32_64 | Code::Jl_rel8_64 => Expression::neq(Flag::Sign, Flag::Overflow),
                 // JLE = ZF=1 OR SF<>OF
-                Code::Jle_rel32_64 | Code::Jle_rel8_64 => (
-                    VMLogic::JOR,
-                    vec![
-                        VMCondition::cmp(mapper, Flag::Zero, 1),
-                        VMCondition::neq(mapper, Flag::Sign, Flag::Overflow),
-                    ],
-                ),
+                Code::Jle_rel32_64 | Code::Jle_rel8_64 => Expression::any(vec![
+                    Expression::cmp(Flag::Zero, 1),
+                    Expression::neq(Flag::Sign, Flag::Overflow),
+                ]),
                 // JNE = ZF=0
-                Code::Jne_rel32_64 | Code::Jne_rel8_64 => {
-                    (VMLogic::JAND, vec![VMCondition::cmp(mapper, Flag::Zero, 0)])
-                }
+                Code::Jne_rel32_64 | Code::Jne_rel8_64 => Expression::cmp(Flag::Zero, 0),
                 // JNO = OF=0
-                Code::Jno_rel32_64 | Code::Jno_rel8_64 => (
-                    VMLogic::JAND,
-                    vec![VMCondition::cmp(mapper, Flag::Overflow, 0)],
-                ),
+                Code::Jno_rel32_64 | Code::Jno_rel8_64 => Expression::cmp(Flag::Overflow, 0),
                 // JNP = PF=0
-                Code::Jnp_rel32_64 | Code::Jnp_rel8_64 => (
-                    VMLogic::JAND,
-                    vec![VMCondition::cmp(mapper, Flag::Parity, 0)],
-                ),
+                Code::Jnp_rel32_64 | Code::Jnp_rel8_64 => Expression::cmp(Flag::Parity, 0),
                 // JNS = SF=0
-                Code::Jns_rel32_64 | Code::Jns_rel8_64 => {
-                    (VMLogic::JAND, vec![VMCondition::cmp(mapper, Flag::Sign, 0)])
-                }
+                Code::Jns_rel32_64 | Code::Jns_rel8_64 => Expression::cmp(Flag::Sign, 0),
                 // JO = OF=1
-                Code::Jo_rel32_64 | Code::Jo_rel8_64 => (
-                    VMLogic::JAND,
-                    vec![VMCondition::cmp(mapper, Flag::Overflow, 1)],
-                ),
+                Code::Jo_rel32_64 | Code::Jo_rel8_64 => Expression::cmp(Flag::Overflow, 1),
                 // JP = PF=1
-                Code::Jp_rel32_64 | Code::Jp_rel8_64 => (
-                    VMLogic::JAND,
-                    vec![VMCondition::cmp(mapper, Flag::Parity, 1)],
-                ),
+                Code::Jp_rel32_64 | Code::Jp_rel8_64 => Expression::cmp(Flag::Parity, 1),
                 // JS = SF=1
-                Code::Js_rel32_64 | Code::Js_rel8_64 => {
-                    (VMLogic::JAND, vec![VMCondition::cmp(mapper, Flag::Sign, 1)])
-                }
+                Code::Js_rel32_64 | Code::Js_rel8_64 => Expression::cmp(Flag::Sign, 1),
                 _ => panic!("unsupported code: {code:?}"),
             };
 
@@ -235,11 +193,7 @@ pub fn encode(
                     },
                     keys: Default::default(),
                 }),
-                Box::new(Branch {
-                    logic,
-                    conditions,
-                    keys: Default::default(),
-                }),
+                Box::new(Branch::when(VMAction::Jump, predicate)),
             ])
         }
     }

@@ -170,7 +170,7 @@ pub fn build(rt: &mut Runtime) {
         // r8d -> operation
         bytecode::read_byte_zx(rt, r13, r8d);
 
-        #[cfg(feature = "profile")]
+        #[cfg(feature = "trace")]
         {
             use crate::debug::print_thread_message;
 

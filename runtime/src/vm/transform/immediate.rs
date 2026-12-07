@@ -1,11 +1,14 @@
+use std::cell::RefCell;
 use std::matches;
+use std::rc::Rc;
 
 use rand::Rng;
 
 use crate::runtime::Runtime;
 use crate::utils::inverse;
-use crate::vm::bytecode::{VMRegister, VMWidth};
+use crate::vm::bytecode::{VMCode, VMRegister, VMWidth};
 use crate::vm::encoders::branch::Branch;
+use crate::vm::encoders::compound::Compound;
 use crate::vm::encoders::discard::Discard;
 use crate::vm::encoders::load_address::LoadAddress;
 use crate::vm::encoders::load_immediate::LoadImmediate;
@@ -18,21 +21,40 @@ use crate::vm::encoders::xor::Xor;
 use crate::vm::encoders::{Effect, Encode};
 use crate::vm::transform::{deadzones, Phase, Transform};
 
-struct Encryptor<'a> {
-    rt: &'a mut Runtime,
-    operations: &'a mut Vec<Box<dyn Encode>>,
-    addend: u64,
-    multiplier: u64,
-    rng: &'a mut dyn rand::RngCore,
+/// A planned seal for one operation, recording the keystream it will be sealed against.
+pub enum Node {
+    Leaf {
+        index: usize,
+        addend: u64,
+        multiplier: u64,
+        branch: bool,
+    },
+    Block {
+        index: usize,
+        trace: Vec<(u64, u64)>,
+        children: Vec<Node>,
+    },
 }
 
-/// Encrypts every immediate against rolling immediates held in [`VMReg::VImmAdd`] and [`VMReg::VImmMul`].
-pub struct Immediate {
+/// The keystream schedule [`ImmediatePre`] records for [`Mutation`] and [`ImmediatePost`].
+#[derive(Default)]
+pub struct Schedule {
+    pub nodes: Vec<Node>,
+}
+
+/// Splices the rolling immediates and records the keystream at each position.
+pub struct ImmediatePre {
     pub offset: u64,
     pub attestation: bool,
+    pub schedule: Rc<RefCell<Schedule>>,
 }
 
-impl Transform for Immediate {
+/// Seals every immediate against the keystream planned by [`ImmediatePre`].
+pub struct ImmediatePost {
+    pub schedule: Rc<RefCell<Schedule>>,
+}
+
+impl Transform for ImmediatePre {
     fn phase(&self) -> Phase {
         Phase::Immediate
     }
@@ -58,50 +80,60 @@ impl Transform for Immediate {
             self.offset
         };
 
-        let mut encryptor = Encryptor::new(rt, &mut operations, addend, multiplier, rng);
+        let mut current_addend = addend;
+        let mut current_multiplier = multiplier;
 
-        encryptor.process();
-
-        operations.splice(
-            0..0,
-            restore(addend, multiplier, initializer, inverse(initializer | 1)),
+        let (mut nodes, _) = plan(
+            rt,
+            &mut operations,
+            &mut current_addend,
+            &mut current_multiplier,
+            &mut *rng,
         );
+
+        let sequence = vec![fuse(
+            rt,
+            restore(addend, multiplier, initializer, inverse(initializer | 1)),
+        )];
+
+        let shift = sequence.len();
+
+        operations.splice(0..0, sequence);
+
+        for node in &mut nodes {
+            match node {
+                Node::Leaf { index, .. } | Node::Block { index, .. } => *index += shift,
+            }
+        }
+
+        self.schedule.borrow_mut().nodes = nodes;
 
         operations
     }
 }
 
-impl<'a> Encryptor<'a> {
-    /// Builds an [`Encryptor`] with a deadzone mask derived from a depth-first flag-effect scan over `operations` and their children.
-    fn new(
-        rt: &'a mut Runtime,
-        operations: &'a mut Vec<Box<dyn Encode>>,
-        addend: u64,
-        multiplier: u64,
-        rng: &'a mut dyn rand::RngCore,
-    ) -> Self {
-        Self {
-            rt,
-            operations,
-            addend,
-            multiplier,
-            rng,
-        }
+impl Transform for ImmediatePost {
+    fn phase(&self) -> Phase {
+        Phase::Immediate
     }
 
-    /// Encrypts each operation in execution order, rolling both keys after every immediate.
-    fn process(&mut self) {
-        walk(
-            self.rt,
-            self.operations,
-            &mut self.addend,
-            &mut self.multiplier,
-            &mut *self.rng,
-        );
+    fn run(
+        &self,
+        rt: &mut Runtime,
+        operations: Vec<Box<dyn Encode>>,
+        _rng: &mut dyn rand::RngCore,
+    ) -> Vec<Box<dyn Encode>> {
+        let mut operations = operations;
+
+        let schedule = self.schedule.borrow();
+
+        execute(rt, &mut operations, &schedule.nodes);
+
+        operations
     }
 }
 
-/// Emits a sequence to restore [`VMReg::VImmAdd`]/[`VMReg::VImmMul`] using the current values.
+/// Emits a sequence to restore [`VMRegister::VImmAdd`]/[`VMRegister::VImmMul`] using the current values.
 fn restore(
     destination_addend: u64,
     destination_multiplier: u64,
@@ -141,14 +173,29 @@ fn restore(
     sequence
 }
 
-/// Encrypts each leaf in place splicing a roll sequence after every top-level immediate.
-fn walk(
+/// Fuses a self-encrypting roll sequence into a single compound so it dispatches once.
+fn fuse(rt: &mut Runtime, sequence: Vec<Box<dyn Encode>>) -> Box<dyn Encode> {
+    let members = sequence
+        .iter()
+        .map(|operation| operation.code().unwrap())
+        .collect::<Vec<VMCode>>();
+
+    let index = rt.compound(members);
+
+    Box::new(Compound {
+        index,
+        members: sequence,
+    })
+}
+
+/// Plans the keystream, splicing a roll compound after every top-level immediate.
+fn plan(
     rt: &mut Runtime,
     operations: &mut Vec<Box<dyn Encode>>,
     addend: &mut u64,
     multiplier: &mut u64,
     rng: &mut dyn rand::RngCore,
-) -> Vec<(u64, u64)> {
+) -> (Vec<Node>, Vec<(u64, u64)>) {
     let outer_addend = *addend;
     let outer_multiplier = *multiplier;
 
@@ -157,6 +204,8 @@ fn walk(
     });
 
     let mut trace = Vec::with_capacity(operations.len());
+
+    let mut nodes = Vec::new();
 
     let mut i = 0;
 
@@ -171,10 +220,14 @@ fn walk(
             let mut inner_addend = *addend;
             let mut inner_multiplier = *multiplier;
 
-            let mut inner_trace = walk(rt, children, &mut inner_addend, &mut inner_multiplier, rng);
+            let (child_nodes, mut inner_trace) =
+                plan(rt, children, &mut inner_addend, &mut inner_multiplier, rng);
 
             if inner_addend != *addend || inner_multiplier != *multiplier {
-                let sequence = restore(*addend, *multiplier, inner_addend, inner_multiplier);
+                let sequence = vec![fuse(
+                    rt,
+                    restore(*addend, *multiplier, inner_addend, inner_multiplier),
+                )];
                 let length = sequence.len();
                 children.extend(sequence);
 
@@ -183,9 +236,10 @@ fn walk(
                 }
             }
 
-            operations[i].seal(rt, &mut |source: &mut [u8], index| {
-                let (addend, multiplier) = inner_trace[index];
-                encrypt(source, addend, multiplier);
+            nodes.push(Node::Block {
+                index: i,
+                trace: inner_trace,
+                children: child_nodes,
             });
 
             i += 1;
@@ -197,7 +251,10 @@ fn walk(
 
         if operations[i].is_destination() || operations[i].is_branch() {
             if *addend != outer_addend || *multiplier != outer_multiplier {
-                let sequence = restore(outer_addend, outer_multiplier, *addend, *multiplier);
+                let sequence = vec![fuse(
+                    rt,
+                    restore(outer_addend, outer_multiplier, *addend, *multiplier),
+                )];
                 let length = sequence.len();
                 operations.splice(i..i, sequence);
 
@@ -212,12 +269,24 @@ fn walk(
             }
         }
 
-        if leaf(&mut operations[i], rt, *addend, *multiplier) {
+        let branch = operations[i].is_branch();
+
+        nodes.push(Node::Leaf {
+            index: i,
+            addend: *addend,
+            multiplier: *multiplier,
+            branch,
+        });
+
+        if rolls(&operations[i]) {
             skip -= 1;
 
-            if !operations[i].is_branch() {
+            if !branch {
                 if skip <= 0 {
-                    let sequence = transform(addend, multiplier, !flags[position], rng);
+                    let sequence = vec![fuse(
+                        rt,
+                        transform(addend, multiplier, !flags[position], rng),
+                    )];
                     let length = sequence.len();
                     operations.splice(i + 1..i + 1, sequence);
 
@@ -233,16 +302,45 @@ fn walk(
         }
 
         i += 1;
+
         position += 1;
     }
 
-    trace
+    (nodes, trace)
 }
 
-/// Seals the operation against the current keys, returning whether it rolls the keystream afterwards.
-fn leaf(operation: &mut Box<dyn Encode>, rt: &mut Runtime, addend: u64, multiplier: u64) -> bool {
-    operation.seal(rt, &mut |source, _| encrypt(source, addend, multiplier));
+/// Executes each planned operation against the keystream recorded for it.
+fn execute(rt: &mut Runtime, operations: &mut [Box<dyn Encode>], nodes: &[Node]) {
+    for node in nodes {
+        match node {
+            Node::Leaf {
+                index,
+                addend,
+                multiplier,
+                ..
+            } => {
+                operations[*index].seal(rt, &mut |source, _| encrypt(source, *addend, *multiplier));
+            }
+            Node::Block {
+                index,
+                trace,
+                children,
+            } => {
+                if let Some(body) = operations[*index].children_mut() {
+                    execute(rt, body, children);
+                }
 
+                operations[*index].seal(rt, &mut |source: &mut [u8], idx| {
+                    let (addend, multiplier) = trace[idx];
+                    encrypt(source, addend, multiplier);
+                });
+            }
+        }
+    }
+}
+
+/// Whether the operation rolls the keystream after it is sealed.
+fn rolls(operation: &Box<dyn Encode>) -> bool {
     operation.as_any().downcast_ref::<LoadImmediate>().is_some()
         || operation.as_any().downcast_ref::<LoadAddress>().is_some()
         || operation.as_any().downcast_ref::<Branch>().is_some()
@@ -259,7 +357,7 @@ pub fn encrypt(source: &mut [u8], addend: u64, multiplier: u64) {
 }
 
 /// Seals an inserted [`Encode`]'s keys to identity against the keystream it will see.
-fn blind(operation: &mut dyn Encode, addend: u64, multiplier: u64) {
+fn seal(operation: &mut dyn Encode, addend: u64, multiplier: u64) {
     let count = (operation.consumes() + operation.produces()) as usize;
 
     if let Some(keys) = operation.keys() {
@@ -267,7 +365,7 @@ fn blind(operation: &mut dyn Encode, addend: u64, multiplier: u64) {
     }
 }
 
-/// Creates a random transformation sequence for [`VMReg::VImmAdd`] and [`VMReg::VImmMul`] while preserving flags.
+/// Creates a random transformation sequence for [`VMRegister::VImmAdd`] and [`VMRegister::VImmMul`] while preserving flags.
 fn transform(
     addend: &mut u64,
     multiplier: &mut u64,
@@ -282,7 +380,7 @@ fn transform(
             source: VMRegister::Flags,
             keys: Default::default(),
         }));
-        blind(sequence.last_mut().unwrap().as_mut(), *addend, *multiplier);
+        seal(sequence.last_mut().unwrap().as_mut(), *addend, *multiplier);
     }
 
     match rng.gen_range(0..2) {
@@ -421,7 +519,7 @@ fn transform(
             destination: VMRegister::Flags,
             keys: Default::default(),
         }));
-        blind(sequence.last_mut().unwrap().as_mut(), *addend, *multiplier);
+        seal(sequence.last_mut().unwrap().as_mut(), *addend, *multiplier);
     }
 
     sequence

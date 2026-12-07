@@ -5,6 +5,7 @@ edition = "2021"
 
 [features]
 profile = []
+trace = []
 
 [dependencies]
 logger = { path = "../logger" }

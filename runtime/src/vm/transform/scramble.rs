@@ -169,7 +169,7 @@ fn chain(
 
 /// Placeholder signed-offset [`LoadImmediate`] paired with a [`Jcc`] and [`Block::seal`] rewrites the offset bytes, skipping if `fallthrough` else never taken.
 fn placeholder(
-    mapper: &mut crate::mapper::Mapper,
+    _mapper: &mut crate::mapper::Mapper,
     fallthrough: bool,
 ) -> (Label, Vec<Box<dyn Encode>>) {
     let source = Label::source();
@@ -182,9 +182,9 @@ fn placeholder(
         keys: Default::default(),
     }));
     procedure.push(Box::new(if fallthrough {
-        Branch::fallthrough(mapper)
+        Branch::fallthrough()
     } else {
-        Branch::skip(mapper)
+        Branch::skip()
     }));
 
     (source, procedure)

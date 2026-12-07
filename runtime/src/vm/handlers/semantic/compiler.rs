@@ -360,15 +360,27 @@ impl Lowering<'_> {
             &Node::Input(index, _) => Reference::Value(Slot::Input(index)),
             &Node::Immediate(value, _) => Reference::Immediate(value as i64),
             &Node::Register(register, width) => {
-                let index = self.allocator.acquire(rt, &[], &[]);
-                let slot = get_gpr32(register_of_size(index.into(), 4).unwrap()).unwrap();
-
-                match register {
-                    Register::Operand => bytecode::read_byte_zx(rt, r13, slot),
-                    Register::Fixed(register) => {
-                        rt.asm.mov(slot, rt.mapper.index(register) as i32).unwrap()
+                let index = match register {
+                    Register::Dynamic(value) => {
+                        let value = self.compile_node(rt, value);
+                        let index = self.allocator.acquire(rt, &pinned(&[value]), &[]);
+                        self.allocator.copy_register(rt, value, index);
+                        self.allocator.consume(value);
+                        index
                     }
-                }
+                    Register::Operand => {
+                        let index = self.allocator.acquire(rt, &[], &[]);
+                        let slot = get_gpr32(register_of_size(index.into(), 4).unwrap()).unwrap();
+                        bytecode::read_byte_zx(rt, r13, slot);
+                        index
+                    }
+                    Register::Fixed(register) => {
+                        let index = self.allocator.acquire(rt, &[], &[]);
+                        let slot = get_gpr32(register_of_size(index.into(), 4).unwrap()).unwrap();
+                        rt.asm.mov(slot, rt.mapper.index(register) as i32).unwrap();
+                        index
+                    }
+                };
 
                 let dst = self.allocator.acquire(rt, &[], &[index]);
 
@@ -1444,19 +1456,29 @@ impl Lowering<'_> {
     ) {
         let value = self.compile_node(rt, value);
 
-        let pinned = pinned(&[value]);
-
-        let index = self.allocator.acquire(rt, &pinned, &[]);
-        let slot = get_gpr32(register_of_size(index.into(), 4).unwrap()).unwrap();
-
-        match register {
-            Register::Operand => bytecode::read_byte_zx(rt, r13, slot),
-            Register::Fixed(register) => {
-                rt.asm.mov(slot, rt.mapper.index(register) as i32).unwrap()
+        let index = match register {
+            Register::Dynamic(source) => {
+                let source = self.compile_node(rt, source);
+                let index = self.allocator.acquire(rt, &pinned(&[value, source]), &[]);
+                self.allocator.copy_register(rt, source, index);
+                self.allocator.consume(source);
+                index
             }
-        }
+            Register::Fixed(register) => {
+                let index = self.allocator.acquire(rt, &pinned(&[value]), &[]);
+                let slot = get_gpr32(register_of_size(index.into(), 4).unwrap()).unwrap();
+                rt.asm.mov(slot, rt.mapper.index(register) as i32).unwrap();
+                index
+            }
+            Register::Operand => {
+                let index = self.allocator.acquire(rt, &pinned(&[value]), &[]);
+                let slot = get_gpr32(register_of_size(index.into(), 4).unwrap()).unwrap();
+                bytecode::read_byte_zx(rt, r13, slot);
+                index
+            }
+        };
 
-        let src = self.allocator.acquire(rt, &pinned, &[index]);
+        let src = self.allocator.acquire(rt, &pinned(&[value]), &[index]);
         self.allocator.copy_register(rt, value, src);
 
         match width {
@@ -2144,6 +2166,7 @@ fn compile_body(
                 let key = lowering.allocator.offset(Slot::Key(index));
                 rt.asm.movddup(xmm1, qword_ptr(rbp - key)).unwrap();
                 rt.asm.pxor(xmm0, xmm1).unwrap();
+
                 rt.asm.movups(ptr(rbp - slot), xmm0).unwrap();
             }
             _ => {
@@ -2179,7 +2202,6 @@ fn compile_body(
         match store {
             VMWidth::Lower256 if lowering.allocator.is_vector(src) => {
                 lowering.allocator.copy_vector(rt, src, ymm0);
-
                 let offset = lowering.allocator.offset(Slot::Key(operands + index));
                 rt.asm.vbroadcastsd(ymm1, qword_ptr(rbp - offset)).unwrap();
                 rt.asm.vpxor(ymm0, ymm0, ymm1).unwrap();

@@ -2,10 +2,11 @@ use crate::{
     mapper::Mappable,
     runtime::Runtime,
     vm::{
-        bytecode::{VMLogic, VMRegister, VMTest, VMWidth},
+        bytecode::{VMAction, VMExpression, VMRegister, VMWidth},
+        encoders::branch::VARIABLES,
         handlers::semantic::{
             self,
-            builder::{self, Builder, Value},
+            builder::{self, Builder, Value, Variable},
             Program,
         },
     },
@@ -18,87 +19,112 @@ fn keys<T: Mappable>(rt: &mut Runtime, variants: &[T]) -> Vec<u64> {
         .collect()
 }
 
+fn read_variable(b: &Builder, variables: &[Variable], index: Value) -> Value {
+    b.select(index, |s| {
+        for (slot, &variable) in variables.iter().enumerate() {
+            s.on(vec![slot as u64], move |b| b.get(variable));
+        }
+    })
+}
+
+fn write_variable(b: &Builder, variables: &[Variable], index: Value, value: Value) {
+    b.dispatch(index, |s| {
+        for (slot, &variable) in variables.iter().enumerate() {
+            s.on(vec![slot as u64], move |b| b.set(variable, value));
+        }
+    });
+}
+
 pub fn build(rt: &mut Runtime) {
     let operation = operation(rt);
     semantic::compiler::compile(rt, &operation);
 }
 
 pub fn operation(rt: &mut Runtime) -> Program {
-    let all = keys(rt, &[VMLogic::JAND, VMLogic::CAND, VMLogic::SAND]);
-    let any = keys(rt, &[VMLogic::JOR, VMLogic::COR, VMLogic::SOR]);
-    let parity = keys(rt, &[VMLogic::JXOR, VMLogic::CXOR, VMLogic::SXOR]);
+    let jump = keys(rt, &[VMAction::Jump]);
+    let call = keys(rt, &[VMAction::Call]);
+    let skip = keys(rt, &[VMAction::Skip]);
 
-    let jump = keys(rt, &[VMLogic::JAND, VMLogic::JOR, VMLogic::JXOR]);
-    let call = keys(rt, &[VMLogic::CAND, VMLogic::COR, VMLogic::CXOR]);
-    let skip = keys(rt, &[VMLogic::SAND, VMLogic::SOR, VMLogic::SXOR]);
-
-    let compare = keys(rt, &[VMTest::CMP]);
-    let equal = keys(rt, &[VMTest::EQ]);
-    let unequal = keys(rt, &[VMTest::NEQ]);
+    let flag = keys(rt, &[VMExpression::Flag]);
+    let register = keys(rt, &[VMExpression::Register]);
+    let immediate = keys(rt, &[VMExpression::Immediate]);
+    let inv = keys(rt, &[VMExpression::Inv]);
+    let not = keys(rt, &[VMExpression::Not]);
+    let and = keys(rt, &[VMExpression::And]);
+    let or = keys(rt, &[VMExpression::Or]);
+    let xor = keys(rt, &[VMExpression::Xor]);
+    let add = keys(rt, &[VMExpression::Add]);
+    let sub = keys(rt, &[VMExpression::Sub]);
+    let mul = keys(rt, &[VMExpression::Mul]);
+    let shl = keys(rt, &[VMExpression::Shl]);
+    let shr = keys(rt, &[VMExpression::Shr]);
 
     builder::build(|b| {
-        let logic = b.read(VMWidth::Lower8);
-        let accumulator = b.variable();
+        let action = b.read(VMWidth::Lower8);
 
-        b.dispatch(logic, |s| {
-            s.on(all.clone(), |b| {
-                b.set(accumulator, b.constant(1, VMWidth::Lower64))
-            });
-            s.on([any.clone(), parity.clone()].concat(), |b| {
-                b.set(accumulator, b.constant(0, VMWidth::Lower64))
-            });
-        });
+        let variables = (0..VARIABLES)
+            .map(|_| b.variable())
+            .collect::<Vec<Variable>>();
 
         b.repeat(|b| {
-            let test = b.read(VMWidth::Lower8);
-            let lhs = b.read(VMWidth::Lower8);
-            let lhs = b.decrypt(lhs);
-            let rhs = b.read(VMWidth::Lower8);
-            let rhs = b.decrypt(rhs);
+            let op = b.read(VMWidth::Lower8);
+            let dst = b.decrypt(b.read(VMWidth::Lower8));
 
-            let condition = b.select(test, |s| {
-                s.on(compare, |b| {
-                    b.equal(b.flag_set(lhs, VMWidth::Lower64), rhs, VMWidth::Lower64)
-                });
-                s.on(equal, |b| {
-                    b.equal(
-                        b.flag_set(lhs, VMWidth::Lower64),
-                        b.flag_set(rhs, VMWidth::Lower64),
-                        VMWidth::Lower64,
-                    )
-                });
-                s.on(unequal, |b| {
-                    b.unequal(
-                        b.flag_set(lhs, VMWidth::Lower64),
-                        b.flag_set(rhs, VMWidth::Lower64),
-                        VMWidth::Lower64,
-                    )
-                });
-            });
+            let unary = |b: &Builder| b.decrypt(b.read(VMWidth::Lower8));
 
-            let fold = |b: &Builder, folded: Value| b.set(accumulator, folded);
+            let binary = |b: &Builder, op: fn(&Builder, Value, Value, VMWidth) -> Value| {
+                let a = b.decrypt(b.read(VMWidth::Lower8));
+                let c = b.decrypt(b.read(VMWidth::Lower8));
+                let value = op(
+                    b,
+                    read_variable(b, &variables, a),
+                    read_variable(b, &variables, c),
+                    VMWidth::Lower64,
+                );
+                write_variable(b, &variables, dst, value);
+            };
 
-            b.dispatch(logic, |s| {
-                s.on(all.clone(), |b| {
-                    fold(
-                        b,
-                        b.bit_and(b.get(accumulator), condition, VMWidth::Lower64),
-                    )
+            b.dispatch(op, |s| {
+                s.on(flag.clone(), |b| {
+                    let a = unary(b);
+                    let value = b.flag_set(a, VMWidth::Lower64);
+                    write_variable(b, &variables, dst, value);
                 });
-                s.on(any.clone(), |b| {
-                    fold(b, b.bit_or(b.get(accumulator), condition, VMWidth::Lower64))
+                s.on(register.clone(), |b| {
+                    let a = unary(b);
+                    let value = b.read_register(a, VMWidth::Lower64);
+                    write_variable(b, &variables, dst, value);
                 });
-                s.on(parity.clone(), |b| {
-                    fold(
-                        b,
-                        b.bit_xor(b.get(accumulator), condition, VMWidth::Lower64),
-                    )
+                s.on(immediate.clone(), |b| {
+                    let value = b.immediate(VMWidth::Lower64);
+                    write_variable(b, &variables, dst, value);
                 });
+                s.on(inv.clone(), |b| {
+                    let a = unary(b);
+                    let value = b.bit_not(read_variable(b, &variables, a), VMWidth::Lower64);
+                    write_variable(b, &variables, dst, value);
+                });
+                s.on(not.clone(), |b| {
+                    let a = unary(b);
+                    let one = b.constant(1, VMWidth::Lower64);
+                    let value = b.bit_xor(read_variable(b, &variables, a), one, VMWidth::Lower64);
+                    write_variable(b, &variables, dst, value);
+                });
+                s.on(and.clone(), |b| binary(b, Builder::bit_and));
+                s.on(or.clone(), |b| binary(b, Builder::bit_or));
+                s.on(xor.clone(), |b| binary(b, Builder::bit_xor));
+                s.on(add.clone(), |b| binary(b, Builder::add));
+                s.on(sub.clone(), |b| binary(b, Builder::sub));
+                s.on(mul.clone(), |b| binary(b, Builder::mul));
+                s.on(shl.clone(), |b| binary(b, Builder::bit_shl));
+                s.on(shr.clone(), |b| binary(b, Builder::bit_shr));
             });
         });
 
-        b.when(b.get(accumulator), |b| {
-            b.dispatch(logic, |s| {
+        let result = b.get(variables[0]);
+
+        b.when(result, |b| {
+            b.dispatch(action, |s| {
                 s.on(jump, |b| {
                     b.write_register(
                         VMRegister::NBranch,

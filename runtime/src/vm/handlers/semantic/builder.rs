@@ -136,11 +136,6 @@ impl Builder {
         self.define(Node::Local(local))[0]
     }
 
-    pub fn read_register(&self, width: VMWidth) -> Value {
-        let value = self.define(Node::Register(Register::Operand, width))[0];
-        self.bind(value)
-    }
-
     pub fn segment(&self) -> Value {
         self.define(Node::Segment)[0]
     }
@@ -400,6 +395,15 @@ impl Builder {
 
     pub fn drop(&self, value: Value) {
         self.emit(Statement::Drop(value));
+    }
+
+    pub fn read_register(&self, source: Value, width: VMWidth) -> Value {
+        self.define(Node::Register(Register::Dynamic(source), width))[0]
+    }
+
+    pub fn read_operand(&self, width: VMWidth) -> Value {
+        let value = self.define(Node::Register(Register::Operand, width))[0];
+        self.bind(value)
     }
 
     pub fn write_register(&self, register: VMRegister, value: Value, width: VMWidth) {

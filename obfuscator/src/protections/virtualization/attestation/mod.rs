@@ -3,7 +3,7 @@ use std::i32;
 use crate::engine::Engine;
 use crate::protections::virtualization::language::*;
 use runtime::runtime::{DataDef, ImportDef};
-use runtime::vm::bytecode::{Flag, VMCondition, VMRegister, VMSegment, VMWidth};
+use runtime::vm::bytecode::{Expression, Flag, VMRegister, VMSegment, VMWidth};
 use runtime::vm::encoders::Encode;
 
 mod anti_debug;
@@ -149,7 +149,7 @@ fn unlock(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
 
     // Retry until the snapshot is from a single, completed publication:
-    let condition = VMCondition::cmp(&mut engine.rt.mapper, Flag::Zero, 0);
+    let condition = Expression::cmp(Flag::Zero, 0);
     instructions.extend(repeat(engine, VMRegister::Rax, condition, |engine| {
         let mut body = Vec::<Box<dyn Encode>>::new();
 
@@ -244,12 +244,12 @@ fn correct(engine: &mut Engine, secret: u64, expected: u64) -> Vec<Box<dyn Encod
     instructions.extend(sub(Some(VMRegister::Vg0), Some(VMRegister::Rax)));
     instructions.extend(store_register(VMRegister::Rcx));
 
-    let condition = VMCondition::cmp(&mut engine.rt.mapper, Flag::Zero, 0);
+    let condition = Expression::cmp(Flag::Zero, 0);
     instructions.extend(skip(engine, VMRegister::Rcx, condition, |engine| {
         immediate(engine.rt.keys.initializer)
     }));
 
-    let condition = VMCondition::cmp(&mut engine.rt.mapper, Flag::Zero, 1);
+    let condition = Expression::cmp(Flag::Zero, 1);
 
     instructions.extend(skip(engine, VMRegister::Rcx, condition, |_| {
         load_memory(

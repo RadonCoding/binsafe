@@ -192,7 +192,7 @@ fn effects(atom: &Vec<Box<dyn Encode>>) -> (HashSet<VMRegister>, HashSet<VMRegis
     (reads, writes)
 }
 
-/// Finds [`VMReg`]s in future atoms available to store intermediate state without conflicts.
+/// Finds [`VMRegister`]s in future atoms available to store intermediate state without conflicts.
 pub fn vacant(
     atoms: &[Vec<Box<dyn Encode>>],
     pair: usize,

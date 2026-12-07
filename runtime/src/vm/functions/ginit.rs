@@ -30,7 +30,7 @@ pub fn build(rt: &mut Runtime) {
         .mov(ptr(rt.data_labels[&DataDef::VmKeyTlsIndex]), eax)
         .unwrap();
 
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
     {
         // call r13
         rt.asm.call(r13).unwrap();

@@ -1,6 +1,6 @@
 use iced_x86::code_asm::{
-    al, byte_ptr, cl, eax, ecx, edx, ptr, qword_ptr, r10, r10d, r11, r11d, r12, r13, r14, r15, r8,
-    r8d, r9d, rax, rbx, rcx, rdx, word_ptr,
+    al, byte_ptr, cl, eax, ecx, edi, edx, esi, ptr, qword_ptr, r12, r13, r14, r15, r8, r8d, r9d,
+    rax, rbx, rcx, rdi, rdx, rsi, word_ptr,
 };
 
 use crate::{
@@ -44,6 +44,10 @@ pub fn build(rt: &mut Runtime) {
     rt.asm.push(r15).unwrap();
     // push rbx
     rt.asm.push(rbx).unwrap();
+    // push rsi
+    rt.asm.push(rsi).unwrap();
+    // push rdi
+    rt.asm.push(rdi).unwrap();
 
     // mov r13, rcx
     rt.asm.mov(r13, rcx).unwrap();
@@ -294,14 +298,14 @@ pub fn build(rt: &mut Runtime) {
         // SPECK-64/128 keystream of the counter, keyed by the block key:
         // mov r9d, ecx
         rt.asm.mov(r9d, ecx).unwrap();
-        // mov r10, rcx
-        rt.asm.mov(r10, rcx).unwrap();
-        // shr r10, 0x20
-        rt.asm.shr(r10, 0x20).unwrap();
-        // mov r11, r8
-        rt.asm.mov(r11, r8).unwrap();
-        // shr r11, 0x20
-        rt.asm.shr(r11, 0x20).unwrap();
+        // mov rdi, rcx
+        rt.asm.mov(rdi, rcx).unwrap();
+        // shr rdi, 0x20
+        rt.asm.shr(rdi, 0x20).unwrap();
+        // mov rsi, r8
+        rt.asm.mov(rsi, r8).unwrap();
+        // shr rsi, 0x20
+        rt.asm.shr(rsi, 0x20).unwrap();
         // mov edx, r8d
         rt.asm.mov(edx, r8d).unwrap();
         // xor eax, eax
@@ -309,27 +313,27 @@ pub fn build(rt: &mut Runtime) {
 
         rt.asm.set_label(&mut round_loop).unwrap();
         {
-            // ror r11d, 0x8
-            rt.asm.ror(r11d, 8u32).unwrap();
-            // add r11d, edx
-            rt.asm.add(r11d, edx).unwrap();
-            // xor r11d, r9d
-            rt.asm.xor(r11d, r9d).unwrap();
+            // ror esi, 0x8
+            rt.asm.ror(esi, 8u32).unwrap();
+            // add esi, edx
+            rt.asm.add(esi, edx).unwrap();
+            // xor esi, r9d
+            rt.asm.xor(esi, r9d).unwrap();
             // rol edx, 0x3
             rt.asm.rol(edx, 3u32).unwrap();
-            // xor edx, r11d
-            rt.asm.xor(edx, r11d).unwrap();
+            // xor edx, esi
+            rt.asm.xor(edx, esi).unwrap();
 
-            // ror r10d, 0x8
-            rt.asm.ror(r10d, 8u32).unwrap();
-            // add r10d, r9d
-            rt.asm.add(r10d, r9d).unwrap();
-            // xor r10d, eax
-            rt.asm.xor(r10d, eax).unwrap();
+            // ror edi, 0x8
+            rt.asm.ror(edi, 8u32).unwrap();
+            // add edi, r9d
+            rt.asm.add(edi, r9d).unwrap();
+            // xor edi, eax
+            rt.asm.xor(edi, eax).unwrap();
             // rol r9d, 0x3
             rt.asm.rol(r9d, 3u32).unwrap();
-            // xor r9d, r10d
-            rt.asm.xor(r9d, r10d).unwrap();
+            // xor r9d, edi
+            rt.asm.xor(r9d, edi).unwrap();
 
             // inc eax
             rt.asm.inc(eax).unwrap();
@@ -339,14 +343,14 @@ pub fn build(rt: &mut Runtime) {
             rt.asm.jb(round_loop).unwrap();
         }
 
-        // shl r11, 0x20
-        rt.asm.shl(r11, 0x20).unwrap();
+        // shl rsi, 0x20
+        rt.asm.shl(rsi, 0x20).unwrap();
         // mov eax, edx
         rt.asm.mov(eax, edx).unwrap();
-        // or r11, rax
-        rt.asm.or(r11, rax).unwrap();
-        // xor [rbx], r11
-        rt.asm.xor(ptr(rbx), r11).unwrap();
+        // or rsi, rax
+        rt.asm.or(rsi, rax).unwrap();
+        // xor [rbx], rsi
+        rt.asm.xor(ptr(rbx), rsi).unwrap();
 
         // add rbx, 0x8
         rt.asm.add(rbx, 0x8).unwrap();
@@ -396,6 +400,10 @@ pub fn build(rt: &mut Runtime) {
 
     rt.asm.set_label(&mut epilogue).unwrap();
     {
+        // pop rsi
+        rt.asm.pop(rsi).unwrap();
+        // pop rdi
+        rt.asm.pop(rdi).unwrap();
         // pop rbx
         rt.asm.pop(rbx).unwrap();
         // pop r15

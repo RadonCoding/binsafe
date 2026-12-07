@@ -331,7 +331,7 @@ fn memory(a: &Profile, b: &Profile) -> bool {
     }
 }
 
-/// Returns the bitmask position for a [`VMReg`].
+/// Returns the bitmask position for a [`VMRegister`].
 fn register_bit(reg: VMRegister) -> u64 {
     1u64 << VMRegister::VARIANTS.iter().position(|&r| r == reg).unwrap()
 }

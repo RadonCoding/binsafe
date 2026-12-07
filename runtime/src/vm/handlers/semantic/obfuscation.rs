@@ -2,7 +2,9 @@ use rand::{rngs::ThreadRng, Rng};
 
 use crate::vm::{
     bytecode::VMWidth,
-    handlers::semantic::{Binary, Flags, Node, Operation, Shift, Statement, Unary, Value},
+    handlers::semantic::{
+        Binary, Flags, Node, Operation, Register, Shift, Statement, Unary, Value,
+    },
 };
 
 struct Rewriter {
@@ -132,6 +134,9 @@ impl Rewriter {
                 self.value(third),
                 width,
             ),
+            &Node::Register(Register::Dynamic(index), width) => {
+                Node::Register(Register::Dynamic(self.value(index)), width)
+            }
             Node::Input(..)
             | Node::Immediate(..)
             | Node::Register(..)

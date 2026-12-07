@@ -97,7 +97,7 @@ pub fn handler(rt: &mut Runtime) {
     // mov rdx, [r14 + 0x10] -> PVOID EXCEPTION_RECORD->ExceptionAddress
     rt.asm.mov(rdx, ptr(r14 + 0x10)).unwrap();
 
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
     {
         use iced_x86::code_asm::eax;
 

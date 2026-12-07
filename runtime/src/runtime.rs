@@ -100,11 +100,11 @@ mapped! {
         /* CORE */
         Hash,
         Resolve,
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
         Strlen,
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
         Print,
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
         Format,
     }
 }
@@ -116,7 +116,7 @@ mapped! {
         VmGlobalVectors,
         VmRegistersTlsIndex,
         VmKeyTlsIndex,
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
         VmDebugTlsIndex,
         VmCleanupFlsIndex,
         VmTable,
@@ -143,7 +143,7 @@ mapped! {
         IsLocked,
         HasAvx,
         HasVeh,
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
         IsDebugged
     }
 }
@@ -183,9 +183,9 @@ mapped! {
         GetProcAddress,
         RtlAddFunctionTable,
         RtlDecompressBuffer,
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
         AllocConsole,
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
         NtWriteFile,
     }
 }
@@ -214,9 +214,9 @@ mapped! {
         GetProcAddress,
         RtlAddFunctionTable,
         RtlDecompressBuffer,
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
         AllocConsole,
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
         NtWriteFile,
     }
 }
@@ -256,9 +256,9 @@ impl ImportDef {
             ImportDef::GetProcAddress { .. } => (HashDef::KernelBase, HashDef::GetProcAddress),
             ImportDef::RtlAddFunctionTable { .. } => (HashDef::Ntdll, HashDef::RtlAddFunctionTable),
             ImportDef::RtlDecompressBuffer { .. } => (HashDef::Ntdll, HashDef::RtlDecompressBuffer),
-            #[cfg(debug_assertions)]
+            #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
             ImportDef::AllocConsole { .. } => (HashDef::KernelBase, HashDef::AllocConsole),
-            #[cfg(debug_assertions)]
+            #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
             ImportDef::NtWriteFile { .. } => (HashDef::Ntdll, HashDef::NtWriteFile),
         }
     }
@@ -901,11 +901,11 @@ impl Runtime {
             (FnDef::VmLoader, vm::functions::loader::build),
             (FnDef::Hash, functions::hash::build),
             (FnDef::Resolve, functions::resolve::build),
-            #[cfg(debug_assertions)]
+            #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
             (FnDef::Strlen, functions::strlen::build),
-            #[cfg(debug_assertions)]
+            #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
             (FnDef::Print, functions::print::build),
-            #[cfg(debug_assertions)]
+            #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
             (FnDef::Format, functions::format::build),
         ];
 
@@ -917,7 +917,7 @@ impl Runtime {
 
         self.define_data_dword(DataDef::VmRegistersTlsIndex, 0);
         self.define_data_dword(DataDef::VmKeyTlsIndex, 0);
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
         self.define_data_dword(DataDef::VmDebugTlsIndex, 0);
         self.define_data_dword(DataDef::VmCleanupFlsIndex, 0);
 
@@ -931,7 +931,7 @@ impl Runtime {
         self.define_bool(BoolDef::IsLocked, false);
         self.define_bool(BoolDef::HasAvx, false);
         self.define_bool(BoolDef::HasVeh, false);
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
         self.define_bool(BoolDef::IsDebugged, false);
 
         self.define_string(StringDef::User32, "user32.dll");
@@ -978,9 +978,9 @@ impl Runtime {
         self.define_hash(HashDef::GetProcAddress, "GetProcAddress");
         self.define_hash(HashDef::RtlAddFunctionTable, "RtlAddFunctionTable");
         self.define_hash(HashDef::RtlDecompressBuffer, "RtlDecompressBuffer");
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
         self.define_hash(HashDef::AllocConsole, "AllocConsole");
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
         self.define_hash(HashDef::NtWriteFile, "NtWriteFile");
 
         let mut rng = rand::thread_rng();

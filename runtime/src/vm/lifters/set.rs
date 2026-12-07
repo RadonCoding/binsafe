@@ -1,6 +1,6 @@
 use iced_x86::{Code, Instruction, OpKind};
 
-use crate::vm::bytecode::{Flag, VMCondition, VMLogic, VMMemory, VMRegister, VMWidth};
+use crate::vm::bytecode::{Expression, Flag, VMMemory, VMRegister, VMWidth};
 use crate::vm::encoders::block::Block;
 use crate::vm::encoders::load_address::LoadAddress;
 use crate::vm::encoders::load_immediate::LoadImmediate;
@@ -9,92 +9,56 @@ use crate::vm::encoders::store_register::StoreRegister;
 use crate::vm::encoders::Encode;
 
 pub fn encode(
-    mapper: &mut crate::mapper::Mapper,
+    _mapper: &mut crate::mapper::Mapper,
     instruction: &Instruction,
 ) -> Option<Vec<Box<dyn Encode>>> {
     let code = instruction.code();
 
-    let (logic, conditions) = match code {
+    let predicate = match code {
         // SETE = ZF=1
-        Code::Sete_rm8 => (VMLogic::SAND, vec![VMCondition::cmp(mapper, Flag::Zero, 0)]),
+        Code::Sete_rm8 => Expression::cmp(Flag::Zero, 0),
         // SETNE = ZF=0
-        Code::Setne_rm8 => (VMLogic::SAND, vec![VMCondition::cmp(mapper, Flag::Zero, 1)]),
+        Code::Setne_rm8 => Expression::cmp(Flag::Zero, 1),
         // SETA = CF=0 AND ZF=0
-        Code::Seta_rm8 => (
-            VMLogic::SOR,
-            vec![
-                VMCondition::cmp(mapper, Flag::Carry, 1),
-                VMCondition::cmp(mapper, Flag::Zero, 1),
-            ],
-        ),
+        Code::Seta_rm8 => Expression::any(vec![
+            Expression::cmp(Flag::Carry, 1),
+            Expression::cmp(Flag::Zero, 1),
+        ]),
         // SETAE = CF=0
-        Code::Setae_rm8 => (
-            VMLogic::SAND,
-            vec![VMCondition::cmp(mapper, Flag::Carry, 1)],
-        ),
+        Code::Setae_rm8 => Expression::cmp(Flag::Carry, 1),
         // SETB = CF=1
-        Code::Setb_rm8 => (
-            VMLogic::SAND,
-            vec![VMCondition::cmp(mapper, Flag::Carry, 0)],
-        ),
+        Code::Setb_rm8 => Expression::cmp(Flag::Carry, 0),
         // SETBE = CF=1 OR ZF=1
-        Code::Setbe_rm8 => (
-            VMLogic::SAND,
-            vec![
-                VMCondition::cmp(mapper, Flag::Carry, 0),
-                VMCondition::cmp(mapper, Flag::Zero, 0),
-            ],
-        ),
+        Code::Setbe_rm8 => Expression::all(vec![
+            Expression::cmp(Flag::Carry, 0),
+            Expression::cmp(Flag::Zero, 0),
+        ]),
         // SETG = ZF=0 AND SF=OF
-        Code::Setg_rm8 => (
-            VMLogic::SOR,
-            vec![
-                VMCondition::cmp(mapper, Flag::Zero, 1),
-                VMCondition::neq(mapper, Flag::Sign, Flag::Overflow),
-            ],
-        ),
+        Code::Setg_rm8 => Expression::any(vec![
+            Expression::cmp(Flag::Zero, 1),
+            Expression::neq(Flag::Sign, Flag::Overflow),
+        ]),
         // SETGE = SF=OF
-        Code::Setge_rm8 => (
-            VMLogic::SAND,
-            vec![VMCondition::neq(mapper, Flag::Sign, Flag::Overflow)],
-        ),
+        Code::Setge_rm8 => Expression::neq(Flag::Sign, Flag::Overflow),
         // SETL = SF<>OF
-        Code::Setl_rm8 => (
-            VMLogic::SAND,
-            vec![VMCondition::eq(mapper, Flag::Sign, Flag::Overflow)],
-        ),
+        Code::Setl_rm8 => Expression::eq(Flag::Sign, Flag::Overflow),
         // SETLE = ZF=1 OR SF<>OF
-        Code::Setle_rm8 => (
-            VMLogic::SAND,
-            vec![
-                VMCondition::cmp(mapper, Flag::Zero, 0),
-                VMCondition::eq(mapper, Flag::Sign, Flag::Overflow),
-            ],
-        ),
+        Code::Setle_rm8 => Expression::all(vec![
+            Expression::cmp(Flag::Zero, 0),
+            Expression::eq(Flag::Sign, Flag::Overflow),
+        ]),
         // SETNO = OF=0
-        Code::Setno_rm8 => (
-            VMLogic::SAND,
-            vec![VMCondition::cmp(mapper, Flag::Overflow, 1)],
-        ),
+        Code::Setno_rm8 => Expression::cmp(Flag::Overflow, 1),
         // SETNP = PF=0
-        Code::Setnp_rm8 => (
-            VMLogic::SAND,
-            vec![VMCondition::cmp(mapper, Flag::Parity, 1)],
-        ),
+        Code::Setnp_rm8 => Expression::cmp(Flag::Parity, 1),
         // SETNS = SF=0
-        Code::Setns_rm8 => (VMLogic::SAND, vec![VMCondition::cmp(mapper, Flag::Sign, 1)]),
+        Code::Setns_rm8 => Expression::cmp(Flag::Sign, 1),
         // SETO = OF=1
-        Code::Seto_rm8 => (
-            VMLogic::SAND,
-            vec![VMCondition::cmp(mapper, Flag::Overflow, 0)],
-        ),
+        Code::Seto_rm8 => Expression::cmp(Flag::Overflow, 0),
         // SETP = PF=1
-        Code::Setp_rm8 => (
-            VMLogic::SAND,
-            vec![VMCondition::cmp(mapper, Flag::Parity, 0)],
-        ),
+        Code::Setp_rm8 => Expression::cmp(Flag::Parity, 0),
         // SETS = SF=1
-        Code::Sets_rm8 => (VMLogic::SAND, vec![VMCondition::cmp(mapper, Flag::Sign, 0)]),
+        Code::Sets_rm8 => Expression::cmp(Flag::Sign, 0),
         _ => panic!("unsupported code: {:?}", instruction.code()),
     };
 
@@ -161,7 +125,7 @@ pub fn encode(
         _ => unreachable!(),
     }
 
-    operations.push(Box::new(Block::skip(logic, conditions, body)));
+    operations.push(Box::new(Block::skip(predicate, body)));
 
     Some(operations)
 }

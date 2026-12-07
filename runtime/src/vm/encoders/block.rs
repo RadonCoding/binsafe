@@ -1,7 +1,7 @@
 use crate::runtime::Runtime;
 use std::any::Any;
 
-use crate::vm::bytecode::{self, VMCode, VMCondition, VMLogic, VMWidth};
+use crate::vm::bytecode::{self, Expression, VMAction, VMCode, VMWidth};
 use crate::vm::encoders::branch::Branch;
 use crate::vm::encoders::label::Label;
 use crate::vm::encoders::load_immediate::LoadImmediate;
@@ -30,11 +30,7 @@ impl Block {
         Self { body, jumps }
     }
 
-    pub fn skip(
-        logic: VMLogic,
-        conditions: Vec<VMCondition>,
-        mut body: Vec<Box<dyn Encode>>,
-    ) -> Block {
+    pub fn skip(predicate: Expression, mut body: Vec<Box<dyn Encode>>) -> Block {
         let source = Label::source();
 
         body.insert(0, Box::new(source));
@@ -46,14 +42,7 @@ impl Block {
                 keys: Default::default(),
             }),
         );
-        body.insert(
-            2,
-            Box::new(Branch {
-                logic,
-                conditions,
-                keys: Default::default(),
-            }),
-        );
+        body.insert(2, Box::new(Branch::when(VMAction::Skip, predicate)));
 
         let jumps = vec![Jump {
             source,

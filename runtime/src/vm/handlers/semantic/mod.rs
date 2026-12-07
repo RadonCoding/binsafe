@@ -11,6 +11,7 @@ mod obfuscation;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Register {
+    Dynamic(Value),
     Fixed(VMRegister),
     Operand,
 }
