@@ -14,8 +14,8 @@ use crate::{
             self,
             semantic::{
                 allocator::{xmm, Allocator},
-                obfuscation, Binary, Compare, Flags, Node, Operation, Program, Reference, Register,
-                Shift, Slot, Statement, Unary, Value,
+                obfuscation, Binary, Compare, Flags, Node, Operation, Program, Reference, Shift,
+                Slot, Statement, Unary, Value,
             },
         },
         utils::{bytecode, register, scratch},
@@ -359,28 +359,11 @@ impl Lowering<'_> {
         match &nodes[value.node] {
             &Node::Input(index, _) => Reference::Value(Slot::Input(index)),
             &Node::Immediate(value, _) => Reference::Immediate(value as i64),
-            &Node::Register(register, width) => {
-                let index = match register {
-                    Register::Dynamic(value) => {
-                        let value = self.compile_node(rt, value);
-                        let index = self.allocator.acquire(rt, &pinned(&[value]), &[]);
-                        self.allocator.copy_register(rt, value, index);
-                        self.allocator.consume(value);
-                        index
-                    }
-                    Register::Operand => {
-                        let index = self.allocator.acquire(rt, &[], &[]);
-                        let slot = get_gpr32(register_of_size(index.into(), 4).unwrap()).unwrap();
-                        bytecode::read_byte_zx(rt, r13, slot);
-                        index
-                    }
-                    Register::Fixed(register) => {
-                        let index = self.allocator.acquire(rt, &[], &[]);
-                        let slot = get_gpr32(register_of_size(index.into(), 4).unwrap()).unwrap();
-                        rt.asm.mov(slot, rt.mapper.index(register) as i32).unwrap();
-                        index
-                    }
-                };
+            &Node::Register(source, width) => {
+                let source = self.compile_node(rt, source);
+                let index = self.allocator.acquire(rt, &pinned(&[source]), &[]);
+                self.allocator.copy_register(rt, source, index);
+                self.allocator.consume(source);
 
                 let dst = self.allocator.acquire(rt, &[], &[index]);
 
@@ -470,47 +453,53 @@ impl Lowering<'_> {
                 Reference::Immediate(((0xFF as u64) << ((width.size() - 1 - n) * 8)) as i64)
             }
             &Node::Memory(address, width) => {
-                let pointer = self.compile_node(rt, address);
+                let address = self.compile_node(rt, address);
 
-                let pinned = pinned(&[pointer]);
+                let pinned = pinned(&[address]);
 
                 let base = self.allocator.acquire(rt, &pinned, &[]);
-                self.allocator.copy_register(rt, pointer, base);
+                self.allocator.copy_register(rt, address, base);
+                self.allocator.consume(address);
+
+                match width {
+                    VMWidth::Lower256 => {
+                        let dst = self.allocator.acquire_vector(rt, &[], &[]);
+                        rt.asm.vmovups(dst, ptr(base)).unwrap();
+                        let tmp = self.allocator.temporary();
+                        self.allocator.replace_vector(dst, tmp, true);
+                        return Reference::Value(tmp);
+                    }
+                    VMWidth::Lower128 => {
+                        let dst = self.allocator.acquire_vector(rt, &[], &[]);
+                        rt.asm.movups(xmm(dst), ptr(base)).unwrap();
+                        let tmp = self.allocator.temporary();
+                        self.allocator.replace_vector(dst, tmp, true);
+                        return Reference::Value(tmp);
+                    }
+                    _ => {}
+                }
 
                 let dst = self.allocator.acquire(rt, &[], &[base]);
 
                 match width {
-                    VMWidth::Lower64 | VMWidth::SLower64 => {
-                        rt.asm.mov(dst, ptr(base)).unwrap();
-                    }
+                    VMWidth::Lower64 | VMWidth::SLower64 => rt.asm.mov(dst, ptr(base)).unwrap(),
                     VMWidth::Lower32 => {
                         let destination =
                             get_gpr32(register_of_size(dst.into(), 4).unwrap()).unwrap();
                         rt.asm.mov(destination, ptr(base)).unwrap();
                     }
-                    VMWidth::Lower16 => {
-                        rt.asm.movzx(dst, word_ptr(base)).unwrap();
-                    }
+                    VMWidth::Lower16 => rt.asm.movzx(dst, word_ptr(base)).unwrap(),
                     VMWidth::Higher8 | VMWidth::Lower8 => {
-                        rt.asm.movzx(dst, byte_ptr(base)).unwrap();
+                        rt.asm.movzx(dst, byte_ptr(base)).unwrap()
                     }
-                    VMWidth::SLower32 => {
-                        rt.asm.movsxd(dst, dword_ptr(base)).unwrap();
-                    }
-                    VMWidth::SLower16 => {
-                        rt.asm.movsx(dst, word_ptr(base)).unwrap();
-                    }
-                    VMWidth::SLower8 => {
-                        rt.asm.movsx(dst, byte_ptr(base)).unwrap();
-                    }
+                    VMWidth::SLower32 => rt.asm.movsxd(dst, dword_ptr(base)).unwrap(),
+                    VMWidth::SLower16 => rt.asm.movsx(dst, word_ptr(base)).unwrap(),
+                    VMWidth::SLower8 => rt.asm.movsx(dst, byte_ptr(base)).unwrap(),
                     _ => unreachable!(),
                 }
 
-                self.allocator.consume(pointer);
-
                 let tmp = self.allocator.temporary();
                 self.allocator.replace_register(dst, tmp, true);
-
                 Reference::Value(tmp)
             }
             &Node::Unary(operator, inner, width) => match operator {
@@ -521,18 +510,6 @@ impl Lowering<'_> {
                     mask(rt, dst, width);
                     rt.asm.not(dst).unwrap();
                     mask(rt, dst, width);
-                    self.allocator.consume(src);
-
-                    let tmp = self.allocator.temporary();
-                    self.allocator.replace_register(dst, tmp, true);
-                    Reference::Value(tmp)
-                }
-                Unary::LowByte => {
-                    let src = self.compile_node(rt, inner);
-                    let dst = self.allocator.acquire(rt, &[], &[]);
-                    self.allocator.copy_register(rt, src, dst);
-                    let byte = get_gpr8(register_of_size(dst.into(), 1).unwrap()).unwrap();
-                    rt.asm.movzx(dst, byte).unwrap();
                     self.allocator.consume(src);
 
                     let tmp = self.allocator.temporary();
@@ -865,7 +842,6 @@ impl Lowering<'_> {
 
                 Reference::Value(tmp)
             }
-            &Node::LoadMemory(address, width) => self.compile_load_memory(rt, address, width),
             &Node::LoadVector(width) => self.compile_load_vector(rt, width),
             &Node::PackedByteMask(value, width) => self.compile_packed_byte_mask(rt, value, width),
             &Node::WideMul(first, second, width) => {
@@ -1327,59 +1303,6 @@ impl Lowering<'_> {
         }
     }
 
-    fn compile_load_memory(
-        &mut self,
-        rt: &mut Runtime,
-        address: Value,
-        width: VMWidth,
-    ) -> Reference {
-        let address = self.compile_node(rt, address);
-
-        let pinned = pinned(&[address]);
-
-        let base = self.allocator.acquire(rt, &pinned, &[]);
-        self.allocator.copy_register(rt, address, base);
-        self.allocator.consume(address);
-
-        match width {
-            VMWidth::Lower256 => {
-                let dst = self.allocator.acquire_vector(rt, &[], &[]);
-                rt.asm.vmovups(dst, ptr(base)).unwrap();
-                let tmp = self.allocator.temporary();
-                self.allocator.replace_vector(dst, tmp, true);
-                return Reference::Value(tmp);
-            }
-            VMWidth::Lower128 => {
-                let dst = self.allocator.acquire_vector(rt, &[], &[]);
-                rt.asm.movups(xmm(dst), ptr(base)).unwrap();
-                let tmp = self.allocator.temporary();
-                self.allocator.replace_vector(dst, tmp, true);
-                return Reference::Value(tmp);
-            }
-            _ => {}
-        }
-
-        let dst = self.allocator.acquire(rt, &[], &[base]);
-
-        match width {
-            VMWidth::Lower64 | VMWidth::SLower64 => rt.asm.mov(dst, ptr(base)).unwrap(),
-            VMWidth::Lower32 => {
-                let destination = get_gpr32(register_of_size(dst.into(), 4).unwrap()).unwrap();
-                rt.asm.mov(destination, ptr(base)).unwrap();
-            }
-            VMWidth::Lower16 => rt.asm.movzx(dst, word_ptr(base)).unwrap(),
-            VMWidth::Higher8 | VMWidth::Lower8 => rt.asm.movzx(dst, byte_ptr(base)).unwrap(),
-            VMWidth::SLower32 => rt.asm.movsxd(dst, dword_ptr(base)).unwrap(),
-            VMWidth::SLower16 => rt.asm.movsx(dst, word_ptr(base)).unwrap(),
-            VMWidth::SLower8 => rt.asm.movsx(dst, byte_ptr(base)).unwrap(),
-            _ => unreachable!(),
-        }
-
-        let tmp = self.allocator.temporary();
-        self.allocator.replace_register(dst, tmp, true);
-        Reference::Value(tmp)
-    }
-
     fn compile_statements(&mut self, rt: &mut Runtime, statements: &[Statement]) {
         for statement in statements {
             self.compile_statement(rt, statement);
@@ -1393,9 +1316,6 @@ impl Lowering<'_> {
             }
             &Statement::WriteMemory(address, value, width) => {
                 self.compile_write_memory(rt, address, value, width)
-            }
-            &Statement::StoreMemory(address, value, width) => {
-                self.compile_store_memory(rt, address, value, width)
             }
             &Statement::StoreMerge(value, width) => self.compile_store_merge(rt, value, width),
             &Statement::StoreExtend(value, width) => self.compile_store_extend(rt, value, width),
@@ -1450,33 +1370,16 @@ impl Lowering<'_> {
     fn compile_write_register(
         &mut self,
         rt: &mut Runtime,
-        register: Register,
+        source: Value,
         value: Value,
         width: VMWidth,
     ) {
         let value = self.compile_node(rt, value);
 
-        let index = match register {
-            Register::Dynamic(source) => {
-                let source = self.compile_node(rt, source);
-                let index = self.allocator.acquire(rt, &pinned(&[value, source]), &[]);
-                self.allocator.copy_register(rt, source, index);
-                self.allocator.consume(source);
-                index
-            }
-            Register::Fixed(register) => {
-                let index = self.allocator.acquire(rt, &pinned(&[value]), &[]);
-                let slot = get_gpr32(register_of_size(index.into(), 4).unwrap()).unwrap();
-                rt.asm.mov(slot, rt.mapper.index(register) as i32).unwrap();
-                index
-            }
-            Register::Operand => {
-                let index = self.allocator.acquire(rt, &pinned(&[value]), &[]);
-                let slot = get_gpr32(register_of_size(index.into(), 4).unwrap()).unwrap();
-                bytecode::read_byte_zx(rt, r13, slot);
-                index
-            }
-        };
+        let source = self.compile_node(rt, source);
+        let index = self.allocator.acquire(rt, &pinned(&[value, source]), &[]);
+        self.allocator.copy_register(rt, source, index);
+        self.allocator.consume(source);
 
         let src = self.allocator.acquire(rt, &pinned(&[value]), &[index]);
         self.allocator.copy_register(rt, value, src);
@@ -1509,47 +1412,6 @@ impl Lowering<'_> {
     }
 
     fn compile_write_memory(
-        &mut self,
-        rt: &mut Runtime,
-        address: Value,
-        value: Value,
-        width: VMWidth,
-    ) {
-        let pointer = self.compile_node(rt, address);
-        let value = self.compile_node(rt, value);
-
-        let pinned = pinned(&[pointer, value]);
-
-        let base = self.allocator.acquire(rt, &pinned, &[]);
-        self.allocator.copy_register(rt, pointer, base);
-
-        let src = self.allocator.acquire(rt, &pinned, &[base]);
-        self.allocator.copy_register(rt, value, src);
-
-        match width {
-            VMWidth::Lower64 | VMWidth::SLower64 => {
-                rt.asm.mov(ptr(base), src).unwrap();
-            }
-            VMWidth::Lower32 => {
-                let source = get_gpr32(register_of_size(src.into(), 4).unwrap()).unwrap();
-                rt.asm.mov(ptr(base), source).unwrap();
-            }
-            VMWidth::Lower16 => {
-                let source = get_gpr16(register_of_size(src.into(), 2).unwrap()).unwrap();
-                rt.asm.mov(ptr(base), source).unwrap();
-            }
-            VMWidth::Higher8 | VMWidth::Lower8 => {
-                let source = get_gpr8(register_of_size(src.into(), 1).unwrap()).unwrap();
-                rt.asm.mov(ptr(base), source).unwrap();
-            }
-            _ => unreachable!(),
-        }
-
-        self.allocator.consume(pointer);
-        self.allocator.consume(value);
-    }
-
-    fn compile_store_memory(
         &mut self,
         rt: &mut Runtime,
         address: Value,

@@ -5,10 +5,13 @@ use std::{
 
 use iced_x86::code_asm::CodeLabel;
 
-use crate::vm::{
-    bytecode::{Flag, VMRegister, VMWidth},
-    handlers::semantic::{
-        Binary, Compare, Flags, Node, Operation, Program, Register, Shift, Statement, Unary,
+use crate::{
+    mapper::Mapper,
+    vm::{
+        bytecode::{Flag, VMRegister, VMWidth},
+        handlers::semantic::{
+            Binary, Compare, Flags, Node, Operation, Program, Shift, Statement, Unary,
+        },
     },
 };
 
@@ -148,10 +151,6 @@ impl Builder {
         *self.outputs.borrow_mut() = Some(values.into_iter().map(|value| (value, width)).collect());
     }
 
-    pub fn register(&self, register: VMRegister, width: VMWidth) -> Value {
-        self.define(Node::Register(Register::Fixed(register), width))[0]
-    }
-
     pub fn constant(&self, value: u64, width: VMWidth) -> Value {
         self.define(Node::Immediate(value, width))[0]
     }
@@ -250,21 +249,12 @@ impl Builder {
         self.define(Node::Unary(Unary::Parity, value, width))[0]
     }
 
-    pub fn decrypt(&self, cipher: Value) -> Value {
-        let multiplier = self.register(VMRegister::VImmMul, VMWidth::Lower64);
-        let product = self.mul(cipher, multiplier, VMWidth::Lower64);
-        let addend = self.register(VMRegister::VImmAdd, VMWidth::Lower64);
-        let difference = self.sub(product, addend, VMWidth::Lower64);
-        let low = self.define(Node::Unary(Unary::LowByte, difference, VMWidth::Lower64))[0];
-        self.bind(low)
-    }
-
-    pub fn immediate(&self, width: VMWidth) -> Value {
+    pub fn immediate(&self, mapper: &mut Mapper, width: VMWidth) -> Value {
         let cipher = self.read(width);
 
-        let multiplier = self.register(VMRegister::VImmMul, VMWidth::Lower64);
+        let multiplier = self.register(mapper, VMRegister::VImmMul, VMWidth::Lower64);
         let product = self.mul(cipher, multiplier, VMWidth::Lower64);
-        let addend = self.register(VMRegister::VImmAdd, VMWidth::Lower64);
+        let addend = self.register(mapper, VMRegister::VImmAdd, VMWidth::Lower64);
         let decrypted = self.sub(product, addend, VMWidth::Lower64);
 
         self.extend(decrypted, width)
@@ -284,11 +274,6 @@ impl Builder {
 
     pub fn bit_set(&self, value: Value, index: Value, width: VMWidth) -> Value {
         self.define(Node::Compare(Compare::BitSet, value, index, width))[0]
-    }
-
-    pub fn flag_set(&self, index: Value, width: VMWidth) -> Value {
-        let flags = self.register(VMRegister::Flags, VMWidth::Lower64);
-        self.define(Node::Compare(Compare::BitSet, flags, index, width))[0]
     }
 
     pub fn unequal(&self, first: Value, second: Value, width: VMWidth) -> Value {
@@ -364,14 +349,6 @@ impl Builder {
         self.emit(Statement::StoreExtend(value, width));
     }
 
-    pub fn load_memory(&self, address: Value, width: VMWidth) -> Value {
-        self.define(Node::LoadMemory(address, width))[0]
-    }
-
-    pub fn store_memory(&self, address: Value, value: Value, width: VMWidth) {
-        self.emit(Statement::StoreMemory(address, value, width));
-    }
-
     pub fn exchange(&self, first: Value, second: Value, width: VMWidth) -> Value {
         let value = self.define(Node::Exchange(first, second, width))[0];
         self.bind(value)
@@ -398,42 +375,31 @@ impl Builder {
     }
 
     pub fn read_register(&self, source: Value, width: VMWidth) -> Value {
-        self.define(Node::Register(Register::Dynamic(source), width))[0]
+        self.define(Node::Register(source, width))[0]
     }
 
-    pub fn read_operand(&self, width: VMWidth) -> Value {
-        let value = self.define(Node::Register(Register::Operand, width))[0];
-        self.bind(value)
-    }
-
-    pub fn write_register(&self, register: VMRegister, value: Value, width: VMWidth) {
-        self.emit(Statement::WriteRegister(
-            Register::Fixed(register),
-            value,
-            width,
-        ));
-    }
-
-    pub fn write_operand(&self, value: Value, width: VMWidth) {
-        self.emit(Statement::WriteRegister(Register::Operand, value, width));
+    pub fn write_register(&self, destination: Value, value: Value, width: VMWidth) {
+        self.emit(Statement::WriteRegister(destination, value, width));
     }
 
     pub fn write_memory(&self, address: Value, value: Value, width: VMWidth) {
         self.emit(Statement::WriteMemory(address, value, width));
     }
 
-    pub fn push(&self, value: Value) {
-        let stack = self.register(VMRegister::Rsp, VMWidth::Lower64);
+    pub fn register(&self, mapper: &mut Mapper, register: VMRegister, width: VMWidth) -> Value {
+        let index = self.constant(mapper.index(register) as u64, VMWidth::Lower64);
+        self.read_register(index, width)
+    }
+
+    pub fn push(&self, mapper: &mut Mapper, value: Value) {
+        let stack = self.register(mapper, VMRegister::Rsp, VMWidth::Lower64);
         let width = self.constant(8, VMWidth::Lower64);
         let decremented = self.sub(stack, width, VMWidth::Lower64);
-        self.emit(Statement::WriteRegister(
-            Register::Fixed(VMRegister::Rsp),
-            decremented,
-            VMWidth::Lower64,
-        ));
+        let destination = self.constant(mapper.index(VMRegister::Rsp) as u64, VMWidth::Lower64);
+        self.write_register(destination, decremented, VMWidth::Lower64);
 
-        let stack = self.register(VMRegister::Rsp, VMWidth::Lower64);
-        self.emit(Statement::WriteMemory(stack, value, VMWidth::Lower64));
+        let stack = self.register(mapper, VMRegister::Rsp, VMWidth::Lower64);
+        self.write_memory(stack, value, VMWidth::Lower64);
     }
 
     pub fn advance(&self, value: Value) {

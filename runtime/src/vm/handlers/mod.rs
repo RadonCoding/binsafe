@@ -151,7 +151,7 @@ pub fn handler(op: VMCode) -> FnDef {
 pub fn operation(rt: &mut Runtime, op: VMCode) -> Option<Program> {
     Some(match op {
         VMCode::Branch => branch::operation(rt),
-        VMCode::Back => back::operation(),
+        VMCode::Back => back::operation(rt),
         VMCode::LoadImmediate => load_immediate::operation(rt),
         VMCode::LoadRegister => load_register::operation(),
         VMCode::LoadMemory => load_memory::operation(),
@@ -182,8 +182,8 @@ pub fn operation(rt: &mut Runtime, op: VMCode) -> Option<Program> {
         VMCode::BitTestSet => bit_test_set::operation(),
         VMCode::BitTestReset => bit_test_reset::operation(),
         VMCode::BitTestComplement => bit_test_complement::operation(),
-        VMCode::Push => push::operation(),
-        VMCode::Pop => pop::operation(),
+        VMCode::Push => push::operation(rt),
+        VMCode::Pop => pop::operation(rt),
         VMCode::Discard => discard::operation(),
         VMCode::Exchange => exchange::operation(),
         VMCode::ExchangeAdd => exchange_add::operation(),

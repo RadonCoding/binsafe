@@ -17,7 +17,7 @@ pub fn operation() -> Program {
                 VMWidth::Lower8,
             ],
             |width| {
-                b.write_operand(b.input(0, width), width);
+                b.write_register(b.read(VMWidth::Lower8), b.input(0, width), width);
             },
         );
     })

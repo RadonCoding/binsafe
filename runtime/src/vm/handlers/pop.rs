@@ -6,19 +6,21 @@ use crate::{
     },
 };
 
-pub fn operation() -> Program {
+pub fn operation(rt: &mut Runtime) -> Program {
+    let mapper = &mut rt.mapper;
+
     builder::build(|b| {
         let output = b.bind(b.memory(
-            b.register(VMRegister::Rsp, VMWidth::Lower64),
+            b.register(mapper, VMRegister::Rsp, VMWidth::Lower64),
             VMWidth::Lower64,
         ));
 
         b.outputs(vec![output], VMWidth::Lower64);
 
         b.write_register(
-            VMRegister::Rsp,
+            b.constant(mapper.index(VMRegister::Rsp) as u64, VMWidth::Lower64),
             b.add(
-                b.register(VMRegister::Rsp, VMWidth::Lower64),
+                b.register(mapper, VMRegister::Rsp, VMWidth::Lower64),
                 b.constant(8, VMWidth::Lower64),
                 VMWidth::Lower64,
             ),
@@ -28,5 +30,6 @@ pub fn operation() -> Program {
 }
 
 pub fn build(rt: &mut Runtime) {
-    semantic::compiler::compile(rt, &operation());
+    let operation = operation(rt);
+    semantic::compiler::compile(rt, &operation);
 }

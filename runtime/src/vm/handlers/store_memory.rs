@@ -19,7 +19,7 @@ pub fn operation() -> Program {
                 VMWidth::Lower256,
             ],
             |width| {
-                b.store_memory(b.input(1, VMWidth::Lower64), b.input(0, width), width);
+                b.write_memory(b.input(1, VMWidth::Lower64), b.input(0, width), width);
             },
         );
     })

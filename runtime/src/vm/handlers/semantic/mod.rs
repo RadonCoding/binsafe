@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use iced_x86::code_asm::CodeLabel;
 
-use crate::vm::bytecode::{Flag, VMRegister, VMWidth};
+use crate::vm::bytecode::{Flag, VMWidth};
 
 mod allocator;
 pub mod builder;
@@ -10,16 +10,8 @@ pub mod compiler;
 mod obfuscation;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Register {
-    Dynamic(Value),
-    Fixed(VMRegister),
-    Operand,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unary {
     Not,
-    LowByte,
     Parity,
     Tzcnt,
 }
@@ -64,7 +56,7 @@ pub struct Value {
 pub enum Node {
     Input(usize, VMWidth),
     Immediate(u64, VMWidth),
-    Register(Register, VMWidth),
+    Register(Value, VMWidth),
     Local(usize),
     Flag(Flag),
     Segment,
@@ -72,7 +64,6 @@ pub enum Node {
     BitSize(VMWidth),
     ByteMask(usize, VMWidth),
     Memory(Value, VMWidth),
-    LoadMemory(Value, VMWidth),
     Unary(Unary, Value, VMWidth),
     Binary(Binary, Value, Value, VMWidth),
     Shift(Shift, Value, Value, VMWidth),
@@ -93,9 +84,8 @@ pub enum Node {
 
 #[derive(Debug, Clone)]
 pub enum Statement {
-    WriteRegister(Register, Value, VMWidth),
+    WriteRegister(Value, Value, VMWidth),
     WriteMemory(Value, Value, VMWidth),
-    StoreMemory(Value, Value, VMWidth),
     StoreMerge(Value, VMWidth),
     StoreExtend(Value, VMWidth),
     Assign(usize, Value),
@@ -159,7 +149,6 @@ impl Node {
         match self {
             Node::Input(..)
             | Node::Immediate(..)
-            | Node::Register(..)
             | Node::Local(_)
             | Node::Flag(_)
             | Node::Segment
@@ -168,8 +157,8 @@ impl Node {
             | Node::ByteMask(..)
             | Node::Timestamp
             | Node::LoadVector(_) => vec![],
-            &Node::Memory(value, _)
-            | &Node::LoadMemory(value, _)
+            &Node::Register(value, _)
+            | &Node::Memory(value, _)
             | &Node::Unary(_, value, _)
             | &Node::Extend(value, _)
             | &Node::PackedByteMask(value, _)
@@ -334,12 +323,11 @@ impl Operation {
 impl Statement {
     fn values(&self) -> Vec<Value> {
         match self {
-            &Statement::StoreMemory(first, second, _)
-            | &Statement::WriteMemory(first, second, _) => {
+            &Statement::WriteMemory(first, second, _)
+            | &Statement::WriteRegister(first, second, _) => {
                 vec![first, second]
             }
-            &Statement::WriteRegister(_, value, _)
-            | &Statement::Assign(_, value)
+            &Statement::Assign(_, value)
             | &Statement::Advance(value)
             | &Statement::StoreMerge(value, _)
             | &Statement::StoreExtend(value, _)

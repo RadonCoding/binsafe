@@ -10,11 +10,13 @@ pub fn operation(rt: &mut Runtime) -> Program {
     let none = vec![rt.mapper.index(VMSegment::None) as u64];
     let gs = vec![rt.mapper.index(VMSegment::Gs) as u64];
 
+    let mapper = &mut rt.mapper;
+
     builder::build(|b| {
-        let base = b.read_operand(VMWidth::Lower64);
-        let index = b.read_operand(VMWidth::Lower64);
+        let base = b.read_register(b.read(VMWidth::Lower8), VMWidth::Lower64);
+        let index = b.read_register(b.read(VMWidth::Lower8), VMWidth::Lower64);
         let scale = b.read(VMWidth::Lower8);
-        let displacement = b.immediate(VMWidth::SLower32);
+        let displacement = b.immediate(mapper, VMWidth::SLower32);
 
         let selector = b.read(VMWidth::Lower8);
         let segment = b.select(selector, |s| {

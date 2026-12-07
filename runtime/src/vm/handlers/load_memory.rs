@@ -24,7 +24,7 @@ pub fn operation() -> Program {
             ],
             |width| {
                 b.outputs(
-                    vec![b.load_memory(b.input(0, VMWidth::Lower64), width)],
+                    vec![b.memory(b.input(0, VMWidth::Lower64), width)],
                     width,
                 );
             },

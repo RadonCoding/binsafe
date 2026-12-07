@@ -2,9 +2,7 @@ use rand::{rngs::ThreadRng, Rng};
 
 use crate::vm::{
     bytecode::VMWidth,
-    handlers::semantic::{
-        Binary, Flags, Node, Operation, Register, Shift, Statement, Unary, Value,
-    },
+    handlers::semantic::{Binary, Flags, Node, Operation, Shift, Statement, Unary, Value},
 };
 
 struct Rewriter {
@@ -95,7 +93,6 @@ impl Rewriter {
     fn reconstruct(&self, node: &Node) -> Node {
         match node {
             &Node::Memory(value, width) => Node::Memory(self.value(value), width),
-            &Node::LoadMemory(value, width) => Node::LoadMemory(self.value(value), width),
             &Node::Unary(operator, value, width) => Node::Unary(operator, self.value(value), width),
             &Node::Extend(value, width) => Node::Extend(self.value(value), width),
             &Node::PackedByteMask(value, width) => Node::PackedByteMask(self.value(value), width),
@@ -134,12 +131,9 @@ impl Rewriter {
                 self.value(third),
                 width,
             ),
-            &Node::Register(Register::Dynamic(index), width) => {
-                Node::Register(Register::Dynamic(self.value(index)), width)
-            }
+            &Node::Register(index, width) => Node::Register(self.value(index), width),
             Node::Input(..)
             | Node::Immediate(..)
-            | Node::Register(..)
             | Node::Local(_)
             | Node::Flag(_)
             | Node::Segment
@@ -399,14 +393,11 @@ impl Rewriter {
 
     fn statement(&self, statement: &Statement) -> Statement {
         match statement {
-            &Statement::WriteRegister(register, value, width) => {
-                Statement::WriteRegister(register, self.value(value), width)
+            &Statement::WriteRegister(index, value, width) => {
+                Statement::WriteRegister(self.value(index), self.value(value), width)
             }
             &Statement::WriteMemory(address, value, width) => {
                 Statement::WriteMemory(self.value(address), self.value(value), width)
-            }
-            &Statement::StoreMemory(address, value, width) => {
-                Statement::StoreMemory(self.value(address), self.value(value), width)
             }
             &Statement::StoreMerge(value, width) => Statement::StoreMerge(self.value(value), width),
             &Statement::StoreExtend(value, width) => {

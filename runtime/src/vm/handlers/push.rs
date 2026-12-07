@@ -6,12 +6,15 @@ use crate::{
     },
 };
 
-pub fn operation() -> Program {
+pub fn operation(rt: &mut Runtime) -> Program {
+    let mapper = &mut rt.mapper;
+
     builder::build(|b| {
-        b.push(b.input(0, VMWidth::Lower64));
+        b.push(mapper, b.input(0, VMWidth::Lower64));
     })
 }
 
 pub fn build(rt: &mut Runtime) {
-    semantic::compiler::compile(rt, &operation());
+    let operation = operation(rt);
+    semantic::compiler::compile(rt, &operation);
 }

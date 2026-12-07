@@ -15,6 +15,7 @@ Obfuscator for compiled 64-bit portable executables.
 - **Permutation**: operations are reordered through their dependency graph into a semantically equivalent sequence.
 - **Scrambling**: operations are placed in a randomized physical layout connected by jumps that follow their original execution order.
 - **Mutation**: operations are rewritten into logically equivalent forms whose structure varies between builds.
+- **Entanglement**: values passed between operations are sealed with per-connection keys so each result can only be consumed by its intended operation.
 - **Encryption**: immediate values are encrypted using key(s) that evolve in the execution order of the block.
 - **Fusing**: operations are scanned for fusible sequences and combined into compound operations.
 - **Patching**: virtualized blocks are replaced with dispatch stubs that transfer control to the VM.
