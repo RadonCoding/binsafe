@@ -3,6 +3,7 @@ use std::any::Any;
 
 use crate::vm::bytecode::{self, Expression, VMAction, VMCode, VMWidth};
 use crate::vm::encoders::branch::Branch;
+use crate::vm::encoders::compound::Compound;
 use crate::vm::encoders::label::Label;
 use crate::vm::encoders::load_immediate::LoadImmediate;
 use crate::vm::encoders::{Effect, Encode};
@@ -73,7 +74,7 @@ impl Block {
         None
     }
 
-    fn indices(&self, label: usize) -> Option<(usize, usize)> {
+    fn indices(&self, label: usize) -> Option<(Source, usize)> {
         let index = self.body.iter().position(|operation| {
             operation
                 .as_any()
@@ -88,8 +89,12 @@ impl Block {
 
             let consumes = operation.consumes() as usize;
 
-            if operation.as_any().downcast_ref::<Branch>().is_some() {
-                return Some((stack[stack.len() - consumes], i));
+            if operation.is_branch() {
+                if let Some(compound) = operation.as_any().downcast_ref::<Compound>() {
+                    return Some((Source::Member(i, resolve(&compound.members)), i));
+                }
+
+                return Some((Source::Body(stack[stack.len() - consumes]), i));
             }
 
             for _ in 0..consumes {
@@ -102,6 +107,59 @@ impl Block {
         }
 
         unreachable!()
+    }
+}
+
+enum Source {
+    Body(usize),
+    Member(usize, usize),
+}
+
+impl Source {
+    fn keystream(&self) -> usize {
+        match *self {
+            Source::Body(index) => index,
+            Source::Member(index, _) => index,
+        }
+    }
+}
+
+fn resolve(members: &[Box<dyn Encode>]) -> usize {
+    let mut stack = Vec::new();
+
+    for (i, member) in members.iter().enumerate() {
+        let consumes = member.consumes() as usize;
+
+        if member.is_branch() {
+            return stack[stack.len() - consumes];
+        }
+
+        for _ in 0..consumes {
+            stack.pop();
+        }
+
+        for _ in 0..member.produces() {
+            stack.push(i);
+        }
+    }
+
+    unreachable!()
+}
+
+fn load<'a>(body: &'a mut [Box<dyn Encode>], source: &Source) -> &'a mut LoadImmediate {
+    match *source {
+        Source::Body(index) => body[index]
+            .as_any_mut()
+            .downcast_mut::<LoadImmediate>()
+            .unwrap(),
+        Source::Member(index, member) => body[index]
+            .as_any_mut()
+            .downcast_mut::<Compound>()
+            .unwrap()
+            .members[member]
+            .as_any_mut()
+            .downcast_mut::<LoadImmediate>()
+            .unwrap(),
     }
 }
 
@@ -163,7 +221,7 @@ impl Encode for Block {
                     Target::End => None,
                 };
 
-                let Some((load_index, branch_index)) = self.indices(source_label) else {
+                let Some((source, branch)) = self.indices(source_label) else {
                     continue;
                 };
 
@@ -173,27 +231,24 @@ impl Encode for Block {
                     self.size(rt)
                 };
 
-                let after = self.body[..=branch_index]
+                let after = self.body[..=branch]
                     .iter()
                     .map(|op| op.size(rt))
                     .sum::<usize>();
 
                 let offset = destination as isize - after as isize;
 
-                let load = self.body[load_index]
-                    .as_any_mut()
-                    .downcast_mut::<LoadImmediate>()
-                    .unwrap();
+                let node = load(&mut self.body, &source);
 
-                let width = match load.width {
+                let width = match node.width {
                     VMWidth::SLower8 if i8::try_from(offset).is_err() => Some(VMWidth::SLower16),
                     VMWidth::SLower16 if i16::try_from(offset).is_err() => Some(VMWidth::SLower32),
                     _ => None,
                 };
 
                 if let Some(width) = width {
-                    load.width = width.clone();
-                    load.source = match width {
+                    node.width = width.clone();
+                    node.source = match width {
                         VMWidth::SLower8 => vec![0],
                         VMWidth::SLower16 => vec![0, 0],
                         VMWidth::SLower32 => vec![0, 0, 0, 0],
@@ -211,7 +266,7 @@ impl Encode for Block {
                 Target::End => None,
             };
 
-            let Some((load_index, branch_index)) = self.indices(source_label) else {
+            let Some((source, branch)) = self.indices(source_label) else {
                 continue;
             };
 
@@ -221,28 +276,27 @@ impl Encode for Block {
                 self.size(rt)
             };
 
-            let after = self.body[..=branch_index]
+            let after = self.body[..=branch]
                 .iter()
                 .map(|op| op.size(rt))
                 .sum::<usize>();
 
             let offset = destination as isize - after as isize;
 
-            let load = self.body[load_index]
-                .as_any_mut()
-                .downcast_mut::<LoadImmediate>()
-                .unwrap();
+            let keystream = source.keystream();
 
-            let mut source = match load.width {
+            let node = load(&mut self.body, &source);
+
+            let mut bytes = match node.width {
                 VMWidth::SLower8 => (offset as i8).to_le_bytes().to_vec(),
                 VMWidth::SLower16 => (offset as i16).to_le_bytes().to_vec(),
                 VMWidth::SLower32 => (offset as i32).to_le_bytes().to_vec(),
                 _ => unreachable!(),
             };
 
-            transform(&mut source, load_index);
+            transform(&mut bytes, keystream);
 
-            load.source = source;
+            node.source = bytes;
         }
     }
 }

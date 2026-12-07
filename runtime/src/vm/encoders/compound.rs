@@ -67,6 +67,10 @@ impl Encode for Compound {
         -low
     }
 
+    fn is_branch(&self) -> bool {
+        self.members.last().is_some_and(|member| member.is_branch())
+    }
+
     fn produces(&self) -> i32 {
         let (depth, low) = self.simulate();
         depth - low

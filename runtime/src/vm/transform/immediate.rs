@@ -174,18 +174,15 @@ fn restore(
 }
 
 /// Fuses a self-encrypting roll sequence into a single compound so it dispatches once.
-fn fuse(rt: &mut Runtime, sequence: Vec<Box<dyn Encode>>) -> Box<dyn Encode> {
-    let members = sequence
+fn fuse(rt: &mut Runtime, members: Vec<Box<dyn Encode>>) -> Box<dyn Encode> {
+    let operations = members
         .iter()
         .map(|operation| operation.code().unwrap())
         .collect::<Vec<VMCode>>();
 
-    let index = rt.compound(members);
+    let index = rt.compound(operations);
 
-    Box::new(Compound {
-        index,
-        members: sequence,
-    })
+    Box::new(Compound { index, members })
 }
 
 /// Plans the keystream, splicing a roll compound after every top-level immediate.

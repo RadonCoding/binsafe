@@ -480,15 +480,21 @@ impl Expression {
     }
 
     pub fn all(conditions: Vec<Expression>) -> Expression {
-        fold(conditions, Expression::And)
+        conditions
+            .into_iter()
+            .reduce(|accumulator, condition| {
+                Expression::And(Box::new(accumulator), Box::new(condition))
+            })
+            .unwrap()
     }
 
     pub fn any(conditions: Vec<Expression>) -> Expression {
-        fold(conditions, Expression::Or)
-    }
-
-    pub fn parity(conditions: Vec<Expression>) -> Expression {
-        fold(conditions, Expression::Xor)
+        conditions
+            .into_iter()
+            .reduce(|accumulator, condition| {
+                Expression::Or(Box::new(accumulator), Box::new(condition))
+            })
+            .unwrap()
     }
 
     pub fn tautology() -> Expression {
@@ -504,20 +510,6 @@ impl Expression {
             Box::new(Expression::Flag(Flag::Zero)),
         )
     }
-}
-
-fn fold(
-    conditions: Vec<Expression>,
-    combine: fn(Box<Expression>, Box<Expression>) -> Expression,
-) -> Expression {
-    let mut iterator = conditions.into_iter();
-    let mut accumulator = iterator.next().expect("at least one condition");
-
-    for condition in iterator {
-        accumulator = combine(Box::new(accumulator), Box::new(condition));
-    }
-
-    accumulator
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

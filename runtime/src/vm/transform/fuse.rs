@@ -34,6 +34,11 @@ impl Transform for Fuse {
                 })
                 .collect::<Vec<bool>>();
 
+            let branch = operations
+                .iter()
+                .map(|operation| operation.is_branch())
+                .collect::<Vec<bool>>();
+
             let codes = operations
                 .iter()
                 .map(|operation| operation.code())
@@ -48,10 +53,13 @@ impl Transform for Fuse {
                 let limit = codes.len() - cursor;
 
                 for length in (2..=limit).rev() {
-                    if !fusible[cursor..cursor + length]
-                        .iter()
-                        .all(|&fusible| fusible)
-                    {
+                    let last = cursor + length - 1;
+
+                    if !fusible[cursor..last].iter().all(|&fusible| fusible) {
+                        continue;
+                    }
+
+                    if !fusible[last] && !branch[last] {
                         continue;
                     }
 
