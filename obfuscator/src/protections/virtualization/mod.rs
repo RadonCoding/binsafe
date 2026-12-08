@@ -97,10 +97,11 @@ pub struct Virtualization {
     missing: HashMap<Mnemonic, usize>,
 }
 
-pub(super) fn compile_attestation(
+fn compile(
     engine: &mut Engine,
     operations: Vec<Box<dyn Encode>>,
     offset: u64,
+    attestation: bool,
 ) -> Vec<u8> {
     let state = engine.rt.keys.initializer;
 
@@ -109,11 +110,17 @@ pub(super) fn compile_attestation(
             &mut engine.rt,
             operations,
             offset,
-            false,
+            attestation,
             Some(&mut StdRng::seed_from_u64(state)),
         );
 
-        debug!("ATTESTATION @ 0x{:08X}:\n{}", offset, snapshots);
+        let label = if attestation {
+            "PROGRAM"
+        } else {
+            "ATTESTATION"
+        };
+
+        debug!("{} @ 0x{:08X}:\n{}", label, offset, snapshots);
 
         transformed
     } else {
@@ -121,7 +128,7 @@ pub(super) fn compile_attestation(
             &mut engine.rt,
             operations,
             offset,
-            false,
+            attestation,
             Some(&mut StdRng::seed_from_u64(state)),
         )
     };
@@ -135,7 +142,19 @@ pub(super) fn compile_attestation(
     bytes
 }
 
-pub(super) fn create_attestation(engine: &mut Engine, base: u64) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+fn compile_attestation(
+    engine: &mut Engine,
+    operations: Vec<Box<dyn Encode>>,
+    offset: u64,
+) -> Vec<u8> {
+    compile(engine, operations, offset, false)
+}
+
+fn compile_program(engine: &mut Engine, operations: Vec<Box<dyn Encode>>, offset: u64) -> Vec<u8> {
+    compile(engine, operations, offset, true)
+}
+
+fn create_attestation(engine: &mut Engine, base: u64) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let mut expected = 0;
 
     let service = attestation::service(engine, &mut expected);
@@ -154,7 +173,7 @@ pub(super) fn create_attestation(engine: &mut Engine, base: u64) -> (Vec<u8>, Ve
     (attest, derive, service)
 }
 
-pub(super) fn create_bytecode(engine: &mut Engine, programs: &[Vec<u8>]) -> (u32, Vec<u32>) {
+fn create_bytecode(engine: &mut Engine, programs: &[Vec<u8>]) -> (u32, Vec<u32>) {
     let mut code = Vec::new();
 
     let mut offsets = Vec::with_capacity(programs.len());

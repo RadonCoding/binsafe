@@ -4,46 +4,45 @@ Obfuscator for compiled 64-bit portable executables.
 
 ## How it works
 
-### 1. Obfuscator
+### Obfuscator
 
 #### Analysis
-- **Disassembly**: the binary's code section is disassembled and partitioned into basic blocks by tracing all reachable control flow or by scanning the `.binsafe` section that [marked functions](https://github.com/RadonCoding/binsafe/tree/main/examples) are placed in.
+
+The code section is disassembled into basic blocks, either by tracing reachable control flow or by scanning the `.binsafe` section that [marked functions](examples) are placed in.
 
 #### Virtualization
-- **Lifting**: instructions are translated into bytecode that the runtime interprets.
-- **Peephole**: bytecode is scanned in multiple passes to simplify sequences and collapse redundant operations.
-- **Permutation**: operations are reordered through their dependency graph into a semantically equivalent sequence.
-- **Scrambling**: operations are placed in a randomized physical layout connected by jumps that follow their original execution order.
-- **Mutation**: operations are rewritten into logically equivalent forms whose structure varies between builds.
-- **Entanglement**: values passed between operations are sealed with per-connection keys so each result can only be consumed by its intended operation.
-- **Encryption**: immediate values are encrypted using key(s) that evolve in the execution order of the block.
-- **Fusing**: operations are scanned for fusible sequences and combined into compound operations.
-- **Patching**: virtualized blocks are replaced with dispatch stubs that transfer control to the VM.
 
-### 2. Runtime
+Instructions are lifted into bytecode, transformed by a series of passes, then the original blocks are patched to dispatch stubs that transfer control to the VM.
 
-#### Bootstrap
-- **Obfuscation**: the runtime code is transformed through passes to resist static analysis.
-- **Assembly**: the runtime is assembled directly into the output binary with code and data shuffled into a randomized layout.
-- **Imports**: the imports are resolved at runtime by hashes of module and export names.
+- **[peephole](runtime/src/vm/transform/peephole.rs)**: sequences are simplified and redundant operations collapsed over multiple passes.
+- **[permute](runtime/src/vm/transform/permute.rs)**: operations are reordered through their dependency graph into an equivalent sequence.
+- **[scramble](runtime/src/vm/transform/scramble.rs)**: operations are placed in a randomized layout connected by jumps that follow the original execution order.
+- **[mutation](runtime/src/vm/transform/mutation)**: operations are rewritten into equivalent forms that vary between builds.
+- **[entangle](runtime/src/vm/transform/entangle.rs)**: values passed between operations are sealed with per-connection keys, so each result reaches only its intended consumer.
+- **[immediate](runtime/src/vm/transform/immediate.rs)**: immediate values are encrypted with keys that evolve in the block's execution order.
+- **[fuse](runtime/src/vm/transform/fuse.rs)**: fusible sequences are combined into compound operations.
 
-#### Execution
-- **Dispatch**: a stub transfers CPU state to the VM, which decrypts and interprets bytecode through indirect dispatch.
-- **Isolation**: a thread maintains an isolated context in thread-local storage, with a child context for nested execution.
-- **Exceptions**: a vectored handler catches faults inside the VM and reconstructs the CPU context for external handlers.
+### Runtime
 
-#### Protection
-- **Attestation**: anti-debug and integrity checks run as bytecode and feed directly into block decryption, corrupting execution on tampering or debugging.
+#### Embedding
+
+The runtime is [assembled](runtime/src/runtime.rs) into the output binary with code and data shuffled into a randomized layout, and its [imports](runtime/src/functions/resolve.rs) are resolved at runtime from hashes of module and export names.
+
+#### Interpreter
+
+A stub hands CPU state to the VM, which [decrypts and interprets](runtime/src/vm/functions/dispatch.rs) bytecode through indirect dispatch. Each thread keeps an [isolated context](runtime/src/vm/functions/context.rs) in thread-local storage, with a child context for nested execution, and a [vectored handler](runtime/src/vm/functions/veh.rs) catches faults inside the VM and rebuilds the CPU context for native handlers.
+
+#### Integrity
+
+[Anti-analysis and integrity checks](obfuscator/src/protections/virtualization/attestation) run as bytecode and feed into decryption, corrupting execution in an illegitimate environment.
 
 #### Packer
-- **Stub**: the protected binary is embedded in a freshly assembled executable carrying its own runtime.
-- **Loader**: the embedded binary is mapped into memory by bytecode as a headerless image and transfers control, so a dump yields no runnable binary.
+
+The protected binary is [embedded](obfuscator/src/protections/virtualization/packer.rs) in a freshly assembled executable carrying its own runtime, whose bytecode [loader](runtime/src/vm/functions/loader.rs) maps it into memory as a headerless image and transfers control.
 
 ## Testing
 
-The `tests` crate spins up an instrumented VM and compares its behavior against the CPU.
-
-- **Instructions**: each instruction is executed through the VM and the resulting register and vector state is compared against native execution.
+The [tests](tests) run each instruction through an instrumented VM and compare the resulting register and vector state against CPU execution.
 
 ## Usage
 `cargo run --release --bin obfuscator -- <filename> --virtualization --packing`

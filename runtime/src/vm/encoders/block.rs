@@ -52,27 +52,6 @@ impl Block {
         Self::new(body, jumps)
     }
 
-    fn position(
-        &self,
-        rt: &mut Runtime,
-        operations: Option<&[Box<dyn Encode>]>,
-        label: usize,
-    ) -> Option<usize> {
-        let mut offset = 0;
-
-        for operation in operations.unwrap_or(&self.body) {
-            if let Some(target) = operation.as_any().downcast_ref::<Label>() {
-                if target.id() == label {
-                    return Some(offset);
-                }
-            }
-
-            offset += operation.size(rt);
-        }
-
-        None
-    }
-
     fn indices(&self, label: usize) -> Option<(usize, usize)> {
         let index = self.body.iter().position(|operation| {
             operation
@@ -151,34 +130,36 @@ impl Encode for Block {
     }
 
     fn seal(&mut self, rt: &mut Runtime, transform: &mut dyn FnMut(&mut [u8], usize)) {
+        let mut jumps = Vec::with_capacity(self.jumps.len());
+
+        for jump in &self.jumps {
+            let Some((load_index, branch_index)) = self.indices(jump.source.id()) else {
+                continue;
+            };
+
+            let destination = match &jump.destination {
+                Target::Label(label) => self.body.iter().position(|operation| {
+                    operation
+                        .as_any()
+                        .downcast_ref::<Label>()
+                        .map_or(false, |target| target.id() == label.id())
+                }),
+                Target::End => None,
+            };
+
+            jumps.push((load_index, branch_index, destination));
+        }
+
         let mut changed = true;
 
         while changed {
             changed = false;
 
-            for i in 0..self.jumps.len() {
-                let source_label = self.jumps[i].source.id();
-                let destination_label = match &self.jumps[i].destination {
-                    Target::Label(label) => Some(label.id()),
-                    Target::End => None,
-                };
+            let positions = offsets(rt, &self.body);
 
-                let Some((load_index, branch_index)) = self.indices(source_label) else {
-                    continue;
-                };
-
-                let destination = if let Some(destination) = destination_label {
-                    self.position(rt, None, destination).unwrap()
-                } else {
-                    self.size(rt)
-                };
-
-                let after = self.body[..=branch_index]
-                    .iter()
-                    .map(|op| op.size(rt))
-                    .sum::<usize>();
-
-                let offset = destination as isize - after as isize;
+            for &(load_index, branch_index, destination) in &jumps {
+                let destination = destination.map_or(positions[self.body.len()], |i| positions[i]);
+                let offset = destination as isize - positions[branch_index + 1] as isize;
 
                 let load = self.body[load_index]
                     .as_any_mut()
@@ -204,29 +185,11 @@ impl Encode for Block {
             }
         }
 
-        for i in 0..self.jumps.len() {
-            let source_label = self.jumps[i].source.id();
-            let destination_label = match &self.jumps[i].destination {
-                Target::Label(label) => Some(label.id()),
-                Target::End => None,
-            };
+        let positions = offsets(rt, &self.body);
 
-            let Some((load_index, branch_index)) = self.indices(source_label) else {
-                continue;
-            };
-
-            let destination = if let Some(label) = destination_label {
-                self.position(rt, None, label).unwrap()
-            } else {
-                self.size(rt)
-            };
-
-            let after = self.body[..=branch_index]
-                .iter()
-                .map(|op| op.size(rt))
-                .sum::<usize>();
-
-            let offset = destination as isize - after as isize;
+        for &(load_index, branch_index, destination) in &jumps {
+            let destination = destination.map_or(positions[self.body.len()], |i| positions[i]);
+            let offset = destination as isize - positions[branch_index + 1] as isize;
 
             let load = self.body[load_index]
                 .as_any_mut()
@@ -245,4 +208,18 @@ impl Encode for Block {
             load.source = source;
         }
     }
+}
+
+fn offsets(rt: &mut Runtime, body: &[Box<dyn Encode>]) -> Vec<usize> {
+    let mut offsets = Vec::with_capacity(body.len() + 1);
+    let mut accumulator = 0;
+
+    offsets.push(0);
+
+    for operation in body {
+        accumulator += operation.size(rt);
+        offsets.push(accumulator);
+    }
+
+    offsets
 }

@@ -189,7 +189,7 @@ pub fn print_thread_message(
     memory: Option<AsmMemoryOperand>,
 ) {
     const PIPE: &str = " | ";
-    const COLON: &str = ": ";
+    const SPACE: &str = " ";
     const NEWLINE: &str = "\n";
 
     preserve(rt);
@@ -207,7 +207,7 @@ pub fn print_thread_message(
     stack!(thread_string, offset, size_of::<u64>() * 2 + 1);
     stack!(pipe_string, offset, PIPE.len() + 1);
     stack!(message_string, offset, message.len() + 1);
-    stack!(colon_string, offset, COLON.len() + 1);
+    stack!(space_string, offset, SPACE.len() + 1);
     stack!(newline_string, offset, NEWLINE.len() + 1);
 
     let (variable_value, variable_string) = if variable.is_some() {
@@ -254,7 +254,7 @@ pub fn print_thread_message(
     write_string(rt, message, message_string);
 
     if variable.is_some() || memory.is_some() {
-        write_string(rt, COLON, colon_string);
+        write_string(rt, SPACE, space_string);
 
         if variable.is_some() {
             write_register(rt, variable_value, variable_string);
@@ -290,7 +290,7 @@ pub fn print_thread_message(
 
     if variable.is_some() || memory.is_some() {
         // lea rcx, [rsp + ...]
-        rt.asm.lea(rcx, ptr(rsp + colon_string)).unwrap();
+        rt.asm.lea(rcx, ptr(rsp + space_string)).unwrap();
         // call ...
         rt.asm.call(rt.function_labels[&FnDef::Print]).unwrap();
 

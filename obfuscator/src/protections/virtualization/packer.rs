@@ -15,7 +15,7 @@ use runtime::{
 use crate::protections::virtualization::compress::compress;
 use crate::protections::virtualization::language::*;
 use crate::protections::virtualization::{
-    compile_attestation, create_attestation, create_bytecode, write_displacement,
+    compile_program, create_attestation, create_bytecode, write_displacement,
 };
 use crate::protections::Protection;
 use crate::{engine::Engine, exceptions::RuntimeFunction};
@@ -558,7 +558,7 @@ impl Protection for Packer {
 
         let operations = generate_loader(engine, &self.image);
 
-        compile_attestation(engine, operations, 0);
+        compile_program(engine, operations, 0);
 
         create_attestation(engine, 0);
     }
@@ -566,7 +566,7 @@ impl Protection for Packer {
     fn apply(&self, engine: &mut Engine) {
         let operations = generate_loader(engine, &self.image);
 
-        let loader = compile_attestation(engine, operations, 0);
+        let loader = compile_program(engine, operations, 0);
 
         let (base, _) = create_bytecode(engine, &[loader]);
 
