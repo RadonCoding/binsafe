@@ -117,14 +117,30 @@ pub fn operation(rt: &mut Runtime) -> Program {
                     let value = b.bit_xor(read_variable(b, &variables, a), one, VMWidth::Lower64);
                     write_variable(b, &variables, dst, value);
                 });
-                s.on(and.clone(), |b| binary(b, mapper, &variables, dst, Builder::bit_and));
-                s.on(or.clone(), |b| binary(b, mapper, &variables, dst, Builder::bit_or));
-                s.on(xor.clone(), |b| binary(b, mapper, &variables, dst, Builder::bit_xor));
-                s.on(add.clone(), |b| binary(b, mapper, &variables, dst, Builder::add));
-                s.on(sub.clone(), |b| binary(b, mapper, &variables, dst, Builder::sub));
-                s.on(mul.clone(), |b| binary(b, mapper, &variables, dst, Builder::mul));
-                s.on(shl.clone(), |b| binary(b, mapper, &variables, dst, Builder::bit_shl));
-                s.on(shr.clone(), |b| binary(b, mapper, &variables, dst, Builder::bit_shr));
+                s.on(and.clone(), |b| {
+                    binary(b, mapper, &variables, dst, Builder::bit_and)
+                });
+                s.on(or.clone(), |b| {
+                    binary(b, mapper, &variables, dst, Builder::bit_or)
+                });
+                s.on(xor.clone(), |b| {
+                    binary(b, mapper, &variables, dst, Builder::bit_xor)
+                });
+                s.on(add.clone(), |b| {
+                    binary(b, mapper, &variables, dst, Builder::add)
+                });
+                s.on(sub.clone(), |b| {
+                    binary(b, mapper, &variables, dst, Builder::sub)
+                });
+                s.on(mul.clone(), |b| {
+                    binary(b, mapper, &variables, dst, Builder::mul)
+                });
+                s.on(shl.clone(), |b| {
+                    binary(b, mapper, &variables, dst, Builder::bit_shl)
+                });
+                s.on(shr.clone(), |b| {
+                    binary(b, mapper, &variables, dst, Builder::bit_shr)
+                });
             });
         });
 

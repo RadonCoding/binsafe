@@ -23,10 +23,7 @@ pub fn operation() -> Program {
                 VMWidth::Lower256,
             ],
             |width| {
-                b.outputs(
-                    vec![b.memory(b.input(0, VMWidth::Lower64), width)],
-                    width,
-                );
+                b.outputs(vec![b.memory(b.input(0, VMWidth::Lower64), width)], width);
             },
         );
     })

@@ -1,3 +1,5 @@
+use std::slice;
+
 use exe::{
     Buffer, CCharString, ImageDOSHeader, ImageDirectoryEntry, ImageNTHeaders64,
     ImageOptionalHeader64, ImageSectionHeader, ImportData, ImportDirectory, RelocationDirectory,
@@ -15,7 +17,7 @@ use runtime::{
 use crate::protections::virtualization::compress::compress;
 use crate::protections::virtualization::language::*;
 use crate::protections::virtualization::{
-    compile_program, create_attestation, create_bytecode, write_displacement,
+    compile, compile_attestation, compile_programs, write_displacement,
 };
 use crate::protections::Protection;
 use crate::{engine::Engine, exceptions::RuntimeFunction};
@@ -528,6 +530,7 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
 
 struct Packer {
     image: Image,
+    loader: Vec<u8>,
 }
 
 impl Protection for Packer {
@@ -558,17 +561,13 @@ impl Protection for Packer {
 
         let operations = generate_loader(engine, &self.image);
 
-        compile_program(engine, operations, 0);
+        self.loader = compile(engine, operations, 0, true);
 
-        create_attestation(engine, 0);
+        compile_attestation(engine, 0);
     }
 
     fn apply(&self, engine: &mut Engine) {
-        let operations = generate_loader(engine, &self.image);
-
-        let loader = compile_program(engine, operations, 0);
-
-        let (base, _) = create_bytecode(engine, &[loader]);
+        let (base, _) = compile_programs(engine, slice::from_ref(&self.loader));
 
         write_displacement(engine, DataDef::VmLoaderProgram, base);
 
@@ -614,6 +613,9 @@ pub fn pack(input: &Engine) -> Vec<u8> {
     );
 
     let mut output = Engine::wrap(stub(image.subsystem), input.args);
-    output.attach(Packer { image });
+    output.attach(Packer {
+        image,
+        loader: Vec::new(),
+    });
     output.execute()
 }

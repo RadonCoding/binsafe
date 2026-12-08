@@ -142,19 +142,7 @@ fn compile(
     bytes
 }
 
-fn compile_attestation(
-    engine: &mut Engine,
-    operations: Vec<Box<dyn Encode>>,
-    offset: u64,
-) -> Vec<u8> {
-    compile(engine, operations, offset, false)
-}
-
-fn compile_program(engine: &mut Engine, operations: Vec<Box<dyn Encode>>, offset: u64) -> Vec<u8> {
-    compile(engine, operations, offset, true)
-}
-
-fn create_attestation(engine: &mut Engine, base: u64) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+fn compile_attestation(engine: &mut Engine, base: u64) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let mut expected = 0;
 
     let service = attestation::service(engine, &mut expected);
@@ -162,18 +150,19 @@ fn create_attestation(engine: &mut Engine, base: u64) -> (Vec<u8>, Vec<u8>, Vec<
     let attest = attestation::attest(engine, engine.rt.keys.secret, expected);
     let derive = attestation::derive(engine, engine.rt.keys.secret, expected);
 
-    let attest = compile_attestation(engine, attest, base);
-    let derive = compile_attestation(engine, derive, base + attest.len() as u64);
-    let service = compile_attestation(
+    let attest = compile(engine, attest, base, false);
+    let derive = compile(engine, derive, base + attest.len() as u64, false);
+    let service = compile(
         engine,
         service,
         base + attest.len() as u64 + derive.len() as u64,
+        false,
     );
 
     (attest, derive, service)
 }
 
-fn create_bytecode(engine: &mut Engine, programs: &[Vec<u8>]) -> (u32, Vec<u32>) {
+fn compile_programs(engine: &mut Engine, programs: &[Vec<u8>]) -> (u32, Vec<u32>) {
     let mut code = Vec::new();
 
     let mut offsets = Vec::with_capacity(programs.len());
@@ -185,11 +174,12 @@ fn create_bytecode(engine: &mut Engine, programs: &[Vec<u8>]) -> (u32, Vec<u32>)
 
     let boundary = code.len();
 
-    let (attest, derive, service) = create_attestation(engine, boundary as u64);
+    let (attest, derive, service) = compile_attestation(engine, boundary as u64);
 
     let cipher = Cipher::new(engine.rt.keys.multiplier, engine.rt.keys.addend);
 
     let region = [attest.as_slice(), derive.as_slice(), service.as_slice()].concat();
+
     let hash = crypt::derive_hash(&region, engine.rt.keys.multiplier, engine.rt.keys.addend);
 
     let secret = engine.rt.keys.secret ^ hash;
@@ -366,11 +356,11 @@ impl Protection for Virtualization {
             .rt
             .define_data_dword(DataDef::VmAttestationService, 0);
 
-        create_attestation(engine, 0);
+        compile_attestation(engine, 0);
     }
 
     fn apply(&self, engine: &mut Engine) {
-        let (_, offsets) = create_bytecode(engine, &self.programs);
+        let (_, offsets) = compile_programs(engine, &self.programs);
 
         let blocks = if engine.args.puzzle {
             engine
