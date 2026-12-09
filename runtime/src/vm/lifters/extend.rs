@@ -7,7 +7,7 @@ use crate::vm::encoders::{
 };
 use crate::vm::lifters::operation_width;
 
-pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
+pub(crate) fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     let mut operations = Vec::<Box<dyn Encode>>::new();
 
     let signed = matches!(instruction.mnemonic(), Mnemonic::Movsx | Mnemonic::Movsxd);

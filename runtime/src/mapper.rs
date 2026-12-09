@@ -15,11 +15,10 @@ where
 
 struct Mapped<T> {
     map: HashMap<T, u8>,
-    variants: Vec<T>,
 }
 
 impl<T: Mappable> Mapped<T> {
-    pub fn new() -> Self {
+    fn new() -> Self {
         let mut variants = T::VARIANTS.to_vec();
         variants.shuffle(&mut rand::thread_rng());
 
@@ -29,22 +28,12 @@ impl<T: Mappable> Mapped<T> {
             map.insert(*v, i as u8);
         }
 
-        Self { map, variants }
+        Self { map }
     }
 
     #[inline]
-    pub fn index(&self, v: T) -> u8 {
+    fn index(&self, v: T) -> u8 {
         self.map[&v]
-    }
-
-    #[inline]
-    pub fn from_index(&self, i: u8) -> T {
-        self.variants[i as usize]
-    }
-
-    #[inline]
-    pub fn count(&self) -> usize {
-        self.variants.len()
     }
 }
 
@@ -53,7 +42,7 @@ pub struct Mapper {
 }
 
 impl Mapper {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             maps: HashMap::new(),
         }
@@ -77,16 +66,6 @@ impl Mapper {
     #[inline]
     pub fn index<T: Mappable>(&mut self, v: T) -> u8 {
         self.get::<T>().index(v)
-    }
-
-    #[inline]
-    pub fn from_index<T: Mappable>(&mut self, i: u8) -> T {
-        self.get::<T>().from_index(i)
-    }
-
-    #[inline]
-    pub fn count<T: Mappable>(&mut self) -> usize {
-        self.get::<T>().count()
     }
 }
 

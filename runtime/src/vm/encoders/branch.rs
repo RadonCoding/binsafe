@@ -7,7 +7,7 @@ use crate::vm::bytecode::{Expression, VMAction, VMCode, VMExpression, VMRegister
 use crate::vm::encoders::{Effect, Encode, Keys};
 
 /// Number of expression registers the branch handler exposes.
-pub const VARIABLES: u8 = 6;
+pub(crate) const VARIABLES: u8 = 6;
 
 #[derive(Debug, Clone, Copy)]
 struct Instruction {
@@ -36,7 +36,7 @@ impl Branch {
         }
     }
 
-    pub fn jump() -> Self {
+    pub(crate) fn jump() -> Self {
         Self::when(VMAction::Jump, Expression::tautology())
     }
 
@@ -48,7 +48,7 @@ impl Branch {
         Self::when(VMAction::Skip, Expression::tautology())
     }
 
-    pub fn fallthrough() -> Self {
+    pub(crate) fn fallthrough() -> Self {
         Self::when(VMAction::Skip, Expression::contradiction())
     }
 }
@@ -67,7 +67,7 @@ fn operands(expression: &Expression) -> Option<(&Expression, &Expression)> {
     }
 }
 
-pub fn registers(expression: &Expression) -> u8 {
+pub(crate) fn registers(expression: &Expression) -> u8 {
     match expression {
         Expression::Flag(_) | Expression::Register(_) | Expression::Immediate(_) => 1,
         Expression::Inv(inner) | Expression::Not(inner) => registers(inner),

@@ -9,7 +9,7 @@ use crate::{
     runtime::Runtime,
     utils::register_of_size,
     vm::{
-        bytecode::{VMCode, VMPrecision, VMRegister, VMWidth},
+        bytecode::{VMCode, VMInterleave, VMPrecision, VMRegister, VMWidth},
         handlers::{
             self,
             semantic::{
@@ -328,6 +328,133 @@ fn compile_stride(
     rt.asm.set_label(&mut epilogue).unwrap();
 }
 
+fn compile_interleave(
+    rt: &mut Runtime,
+    allocator: &mut Allocator,
+    low_8: impl FnOnce(&mut Runtime) + 'static,
+    low_16: impl FnOnce(&mut Runtime) + 'static,
+    low_32: impl FnOnce(&mut Runtime) + 'static,
+    low_64: impl FnOnce(&mut Runtime) + 'static,
+    high_8: impl FnOnce(&mut Runtime) + 'static,
+    high_16: impl FnOnce(&mut Runtime) + 'static,
+    high_32: impl FnOnce(&mut Runtime) + 'static,
+    high_64: impl FnOnce(&mut Runtime) + 'static,
+) {
+    let element = allocator.acquire(rt, &[], &[]);
+    let side = allocator.acquire(rt, &[], &[element]);
+
+    bytecode::read_byte_zx(rt, r13, gpr32(element));
+    bytecode::read_byte_zx(rt, r13, gpr32(side));
+
+    let mut epilogue = rt.asm.create_label();
+
+    let lower8 = rt.mapper.index(VMWidth::Lower8) as u8;
+    let lower16 = rt.mapper.index(VMWidth::Lower16) as u8;
+    let lower32 = rt.mapper.index(VMWidth::Lower32) as u8;
+    let lower64 = rt.mapper.index(VMWidth::Lower64) as u8;
+    let low = rt.mapper.index(VMInterleave::Low) as u8;
+    let high = rt.mapper.index(VMInterleave::High) as u8;
+
+    rt.switch(
+        element,
+        epilogue,
+        vec![
+            (
+                vec![lower8],
+                Box::new(move |rt| {
+                    let mut epilogue = rt.asm.create_label();
+                    rt.switch(
+                        side,
+                        epilogue,
+                        vec![(vec![low], Box::new(low_8)), (vec![high], Box::new(high_8))],
+                    );
+                    rt.asm.set_label(&mut epilogue).unwrap();
+                }),
+            ),
+            (
+                vec![lower16],
+                Box::new(move |rt| {
+                    let mut epilogue = rt.asm.create_label();
+                    rt.switch(
+                        side,
+                        epilogue,
+                        vec![
+                            (vec![low], Box::new(low_16)),
+                            (vec![high], Box::new(high_16)),
+                        ],
+                    );
+                    rt.asm.set_label(&mut epilogue).unwrap();
+                }),
+            ),
+            (
+                vec![lower32],
+                Box::new(move |rt| {
+                    let mut epilogue = rt.asm.create_label();
+                    rt.switch(
+                        side,
+                        epilogue,
+                        vec![
+                            (vec![low], Box::new(low_32)),
+                            (vec![high], Box::new(high_32)),
+                        ],
+                    );
+                    rt.asm.set_label(&mut epilogue).unwrap();
+                }),
+            ),
+            (
+                vec![lower64],
+                Box::new(move |rt| {
+                    let mut epilogue = rt.asm.create_label();
+                    rt.switch(
+                        side,
+                        epilogue,
+                        vec![
+                            (vec![low], Box::new(low_64)),
+                            (vec![high], Box::new(high_64)),
+                        ],
+                    );
+                    rt.asm.set_label(&mut epilogue).unwrap();
+                }),
+            ),
+        ],
+    );
+
+    rt.asm.set_label(&mut epilogue).unwrap();
+}
+
+fn compile_saturate(
+    rt: &mut Runtime,
+    allocator: &mut Allocator,
+    signed_16: impl FnOnce(&mut Runtime) + 'static,
+    unsigned_16: impl FnOnce(&mut Runtime) + 'static,
+    signed_32: impl FnOnce(&mut Runtime) + 'static,
+    unsigned_32: impl FnOnce(&mut Runtime) + 'static,
+) {
+    let element = allocator.acquire(rt, &[], &[]);
+
+    bytecode::read_byte_zx(rt, r13, gpr32(element));
+
+    let mut epilogue = rt.asm.create_label();
+
+    let signed_word = rt.mapper.index(VMWidth::SLower16) as u8;
+    let unsigned_word = rt.mapper.index(VMWidth::Lower16) as u8;
+    let signed_dword = rt.mapper.index(VMWidth::SLower32) as u8;
+    let unsigned_dword = rt.mapper.index(VMWidth::Lower32) as u8;
+
+    rt.switch(
+        element,
+        epilogue,
+        vec![
+            (vec![signed_word], Box::new(signed_16)),
+            (vec![unsigned_word], Box::new(unsigned_16)),
+            (vec![signed_dword], Box::new(signed_32)),
+            (vec![unsigned_dword], Box::new(unsigned_32)),
+        ],
+    );
+
+    rt.asm.set_label(&mut epilogue).unwrap();
+}
+
 struct Lowering<'a> {
     nodes: &'a [Node],
     allocator: Allocator,
@@ -358,7 +485,7 @@ impl Lowering<'_> {
 
         match &nodes[value.node] {
             &Node::Input(index, _) => Reference::Value(Slot::Input(index)),
-            &Node::Immediate(value, _) => Reference::Immediate(value as i64),
+            &Node::Immediate(value) => Reference::Immediate(value as i64),
             &Node::Register(source, width) => {
                 let source = self.compile_node(rt, source);
                 let index = self.allocator.acquire(rt, &pinned(&[source]), &[]);
@@ -844,6 +971,11 @@ impl Lowering<'_> {
             }
             &Node::LoadVector(width) => self.compile_load_vector(rt, width),
             &Node::PackedByteMask(value, width) => self.compile_packed_byte_mask(rt, value, width),
+            &Node::Shuffle(first, second, width) => self.compile_shuffle(rt, first, second, width),
+            &Node::Unpack(first, second, width) => self.compile_unpack(rt, first, second, width),
+            &Node::Pack(first, second, width) => self.compile_pack(rt, first, second, width),
+            Node::Compose(values, width) => self.compile_compose(rt, values, *width),
+            &Node::Insert(vector, scalar, width) => self.compile_insert(rt, vector, scalar, width),
             &Node::WideMul(first, second, width) => {
                 if self.compiled.insert(value.node) {
                     let base = slot(
@@ -1235,6 +1367,235 @@ impl Lowering<'_> {
         Reference::Value(tmp)
     }
 
+    fn compile_shuffle(
+        &mut self,
+        rt: &mut Runtime,
+        first: Value,
+        second: Value,
+        width: VMWidth,
+    ) -> Reference {
+        let first = self.compile_node(rt, first);
+        let second = self.compile_node(rt, second);
+
+        let pinned = pinned(&[first, second]);
+
+        let dst = self.allocator.acquire_vector(rt, &pinned, &[]);
+        self.allocator.copy_vector(rt, first, dst);
+
+        let src = self.allocator.acquire_vector(rt, &pinned, &[dst]);
+        self.allocator.copy_vector(rt, second, src);
+
+        match width {
+            VMWidth::Lower256 => rt.asm.vpshufb(dst, dst, src).unwrap(),
+            VMWidth::Lower128 => rt.asm.pshufb(xmm(dst), xmm(src)).unwrap(),
+            _ => unreachable!(),
+        }
+
+        self.allocator.consume(first);
+        self.allocator.consume(second);
+
+        if src != dst {
+            self.allocator.spill_vector(rt, src);
+        }
+
+        let tmp = self.allocator.temporary();
+        self.allocator.replace_vector(dst, tmp, true);
+        Reference::Value(tmp)
+    }
+
+    fn compile_unpack(
+        &mut self,
+        rt: &mut Runtime,
+        first: Value,
+        second: Value,
+        width: VMWidth,
+    ) -> Reference {
+        let first = self.compile_node(rt, first);
+        let second = self.compile_node(rt, second);
+
+        let pinned = pinned(&[first, second]);
+
+        let dst = self.allocator.acquire_vector(rt, &pinned, &[]);
+        self.allocator.copy_vector(rt, first, dst);
+
+        let src = self.allocator.acquire_vector(rt, &pinned, &[dst]);
+        self.allocator.copy_vector(rt, second, src);
+
+        match width {
+            VMWidth::Lower256 => compile_interleave(
+                rt,
+                &mut self.allocator,
+                move |rt| rt.asm.vpunpcklbw(dst, dst, src).unwrap(),
+                move |rt| rt.asm.vpunpcklwd(dst, dst, src).unwrap(),
+                move |rt| rt.asm.vpunpckldq(dst, dst, src).unwrap(),
+                move |rt| rt.asm.vpunpcklqdq(dst, dst, src).unwrap(),
+                move |rt| rt.asm.vpunpckhbw(dst, dst, src).unwrap(),
+                move |rt| rt.asm.vpunpckhwd(dst, dst, src).unwrap(),
+                move |rt| rt.asm.vpunpckhdq(dst, dst, src).unwrap(),
+                move |rt| rt.asm.vpunpckhqdq(dst, dst, src).unwrap(),
+            ),
+            VMWidth::Lower128 => compile_interleave(
+                rt,
+                &mut self.allocator,
+                move |rt| rt.asm.punpcklbw(xmm(dst), xmm(src)).unwrap(),
+                move |rt| rt.asm.punpcklwd(xmm(dst), xmm(src)).unwrap(),
+                move |rt| rt.asm.punpckldq(xmm(dst), xmm(src)).unwrap(),
+                move |rt| rt.asm.punpcklqdq(xmm(dst), xmm(src)).unwrap(),
+                move |rt| rt.asm.punpckhbw(xmm(dst), xmm(src)).unwrap(),
+                move |rt| rt.asm.punpckhwd(xmm(dst), xmm(src)).unwrap(),
+                move |rt| rt.asm.punpckhdq(xmm(dst), xmm(src)).unwrap(),
+                move |rt| rt.asm.punpckhqdq(xmm(dst), xmm(src)).unwrap(),
+            ),
+            _ => unreachable!(),
+        }
+
+        self.allocator.consume(first);
+        self.allocator.consume(second);
+
+        if src != dst {
+            self.allocator.spill_vector(rt, src);
+        }
+
+        let tmp = self.allocator.temporary();
+        self.allocator.replace_vector(dst, tmp, true);
+        Reference::Value(tmp)
+    }
+
+    fn compile_pack(
+        &mut self,
+        rt: &mut Runtime,
+        first: Value,
+        second: Value,
+        width: VMWidth,
+    ) -> Reference {
+        let first = self.compile_node(rt, first);
+        let second = self.compile_node(rt, second);
+
+        let pinned = pinned(&[first, second]);
+
+        let dst = self.allocator.acquire_vector(rt, &pinned, &[]);
+        self.allocator.copy_vector(rt, first, dst);
+
+        let src = self.allocator.acquire_vector(rt, &pinned, &[dst]);
+        self.allocator.copy_vector(rt, second, src);
+
+        match width {
+            VMWidth::Lower256 => compile_saturate(
+                rt,
+                &mut self.allocator,
+                move |rt| rt.asm.vpacksswb(dst, dst, src).unwrap(),
+                move |rt| rt.asm.vpackuswb(dst, dst, src).unwrap(),
+                move |rt| rt.asm.vpackssdw(dst, dst, src).unwrap(),
+                move |rt| rt.asm.vpackusdw(dst, dst, src).unwrap(),
+            ),
+            VMWidth::Lower128 => compile_saturate(
+                rt,
+                &mut self.allocator,
+                move |rt| rt.asm.packsswb(xmm(dst), xmm(src)).unwrap(),
+                move |rt| rt.asm.packuswb(xmm(dst), xmm(src)).unwrap(),
+                move |rt| rt.asm.packssdw(xmm(dst), xmm(src)).unwrap(),
+                move |rt| rt.asm.packusdw(xmm(dst), xmm(src)).unwrap(),
+            ),
+            _ => unreachable!(),
+        }
+
+        self.allocator.consume(first);
+        self.allocator.consume(second);
+
+        if src != dst {
+            self.allocator.spill_vector(rt, src);
+        }
+
+        let tmp = self.allocator.temporary();
+        self.allocator.replace_vector(dst, tmp, true);
+        Reference::Value(tmp)
+    }
+
+    fn compile_insert(
+        &mut self,
+        rt: &mut Runtime,
+        vector: Value,
+        scalar: Value,
+        _width: VMWidth,
+    ) -> Reference {
+        let vector = self.compile_node(rt, vector);
+        let scalar = self.compile_node(rt, scalar);
+
+        let dst = self.allocator.acquire_vector(rt, &pinned(&[vector]), &[]);
+        self.allocator.copy_vector(rt, vector, dst);
+        self.allocator.consume(vector);
+
+        let value = self.allocator.acquire(rt, &pinned(&[scalar]), &[]);
+        self.allocator.copy_register(rt, scalar, value);
+        self.allocator.consume(scalar);
+        let source = gpr32(value);
+
+        let position = self.allocator.acquire(rt, &[], &[value]);
+        bytecode::read_byte_zx(rt, r13, gpr32(position));
+
+        let mut epilogue = rt.asm.create_label();
+
+        let cases = (0..8u8)
+            .map(|slot| {
+                (
+                    vec![slot],
+                    Box::new(move |rt: &mut Runtime| {
+                        rt.asm.pinsrw(xmm(dst), source, slot as u32).unwrap();
+                    }) as Box<dyn FnOnce(&mut Runtime)>,
+                )
+            })
+            .collect::<Vec<(Vec<u8>, Box<dyn FnOnce(&mut Runtime)>)>>();
+
+        rt.switch(position, epilogue, cases);
+
+        rt.asm.set_label(&mut epilogue).unwrap();
+
+        let tmp = self.allocator.temporary();
+        self.allocator.replace_vector(dst, tmp, true);
+        Reference::Value(tmp)
+    }
+
+    fn compile_compose(&mut self, rt: &mut Runtime, lanes: &[Value], width: VMWidth) -> Reference {
+        let values = lanes
+            .iter()
+            .map(|&lane| self.compile_node(rt, lane))
+            .collect::<Vec<Reference>>();
+
+        let dst = self.allocator.acquire_vector(rt, &pinned(&values), &[]);
+
+        let a = self.allocator.acquire(rt, &pinned(&values), &[]);
+        self.allocator.copy_register(rt, values[0], a);
+        rt.asm.movq(xmm(dst), a).unwrap();
+
+        let b = self.allocator.acquire(rt, &pinned(&values), &[a]);
+        self.allocator.copy_register(rt, values[1], b);
+        rt.asm.pinsrq(xmm(dst), b, 1).unwrap();
+
+        if width == VMWidth::Lower256 {
+            let hi = self.allocator.acquire_vector(rt, &pinned(&values), &[dst]);
+
+            let c = self.allocator.acquire(rt, &pinned(&values), &[]);
+            self.allocator.copy_register(rt, values[2], c);
+            rt.asm.movq(xmm(hi), c).unwrap();
+
+            let d = self.allocator.acquire(rt, &pinned(&values), &[c]);
+            self.allocator.copy_register(rt, values[3], d);
+            rt.asm.pinsrq(xmm(hi), d, 1).unwrap();
+
+            rt.asm.vinserti128(dst, dst, xmm(hi), 1).unwrap();
+
+            self.allocator.spill_vector(rt, hi);
+        }
+
+        for &value in &values {
+            self.allocator.consume(value);
+        }
+
+        let tmp = self.allocator.temporary();
+        self.allocator.replace_vector(dst, tmp, true);
+        Reference::Value(tmp)
+    }
+
     fn compile_packed_byte_mask(
         &mut self,
         rt: &mut Runtime,
@@ -1326,24 +1687,8 @@ impl Lowering<'_> {
             Statement::Loop(counter, body) => self.compile_loop(rt, *counter, body),
             Statement::Select(selector, arms) => self.compile_select(rt, *selector, arms),
             Statement::When(condition, body) => self.compile_when(rt, *condition, body),
-            Statement::Jumps(selector, targets) => self.compile_jumps(rt, *selector, targets),
             Statement::Calls(selector, targets) => self.compile_calls(rt, *selector, targets),
         }
-    }
-
-    fn compile_jumps(&mut self, rt: &mut Runtime, selector: Value, targets: &[CodeLabel]) {
-        let value = self.compile_node(rt, selector);
-        let register = self.allocator.acquire(rt, &[], &[]);
-        self.allocator.copy_register(rt, value, register);
-        self.allocator.consume(value);
-
-        let cases = targets
-            .iter()
-            .enumerate()
-            .map(|(index, &label)| (index, label))
-            .collect::<Vec<(usize, CodeLabel)>>();
-
-        rt.jumps(register, cases);
     }
 
     fn compile_calls(&mut self, rt: &mut Runtime, selector: Value, targets: &[CodeLabel]) {
@@ -1769,7 +2114,7 @@ fn variants(program: &Program) -> Vec<Operation> {
         .collect()
 }
 
-pub fn compile(rt: &mut Runtime, program: &Program) {
+pub(crate) fn compile(rt: &mut Runtime, program: &Program) {
     let variants = variants(program);
     let size = variants
         .iter()
@@ -1798,7 +2143,7 @@ pub fn compile(rt: &mut Runtime, program: &Program) {
     rt.asm.ret().unwrap();
 }
 
-pub fn compile_compound(rt: &mut Runtime, members: &[VMCode]) {
+pub(crate) fn compile_compound(rt: &mut Runtime, members: &[VMCode]) {
     let programs = members
         .iter()
         .map(|&member| handlers::operation(rt, member).unwrap())

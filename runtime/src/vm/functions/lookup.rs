@@ -7,7 +7,7 @@ use crate::{
 };
 
 // unsigned char* (unsigned char*, unsigned int)
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     // Subtract the image base from the return address:
     // mov r8, rcx
     rt.asm.mov(r8, rcx).unwrap();

@@ -4,7 +4,7 @@ use crate::vm::encoders::{Effect, Encode, Keys};
 use std::any::Any;
 
 #[derive(Debug)]
-pub struct LoadVector {
+pub(crate) struct LoadVector {
     pub width: VMWidth,
     pub source: VMVector,
     pub keys: Keys,

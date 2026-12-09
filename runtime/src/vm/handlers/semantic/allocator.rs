@@ -16,13 +16,13 @@ use crate::{
     },
 };
 
-pub fn xmm(register: AsmRegisterYmm) -> AsmRegisterXmm {
+pub(super) fn xmm(register: AsmRegisterYmm) -> AsmRegisterXmm {
     let register: Register = register.into();
     get_xmm(Register::XMM0 + register.number() as u32).unwrap()
 }
 
 #[derive(Clone)]
-pub struct Allocator {
+pub(super) struct Allocator {
     tracked: Vec<(AsmRegister64, Slot)>,
     vectors: Vec<(AsmRegisterYmm, Slot)>,
     dirty: HashSet<Slot>,
@@ -40,7 +40,7 @@ impl Allocator {
     const REGISTERS: [AsmRegister64; 5] = [rax, rcx, rdx, r8, r9];
     const VECTORS: [AsmRegisterYmm; 4] = [ymm2, ymm3, ymm4, ymm5];
 
-    pub fn new(
+    pub(super) fn new(
         inputs: usize,
         locals: usize,
         nodes: usize,
@@ -103,7 +103,7 @@ impl Allocator {
         }
     }
 
-    pub fn untrack_register(&mut self, register: AsmRegister64) -> Option<Slot> {
+    pub(super) fn untrack_register(&mut self, register: AsmRegister64) -> Option<Slot> {
         let index = self.tracked.iter().position(|(r, _)| *r == register)?;
         Some(self.tracked.swap_remove(index).1)
     }
@@ -141,7 +141,7 @@ impl Allocator {
             .map(|(_, v)| *v)
     }
 
-    pub fn temporary(&mut self) -> Slot {
+    pub(super) fn temporary(&mut self) -> Slot {
         let index = self.free.pop().unwrap_or_else(|| {
             let index = self.temporary;
             self.temporary += 1;
@@ -158,7 +158,7 @@ impl Allocator {
         }
     }
 
-    pub fn offset(&self, value: Slot) -> i32 {
+    pub(super) fn offset(&self, value: Slot) -> i32 {
         let flags = self.flags as usize;
         let slot = match value {
             Slot::Input(index) => index,
@@ -173,11 +173,11 @@ impl Allocator {
         (slot as i32 + 1) * self.cell()
     }
 
-    pub fn is_vector(&self, reference: Reference) -> bool {
+    pub(super) fn is_vector(&self, reference: Reference) -> bool {
         matches!(reference, Reference::Value(value) if self.tracked_vector(value).is_some())
     }
 
-    pub fn spill(&mut self, rt: &mut Runtime, register: AsmRegister64) {
+    pub(super) fn spill(&mut self, rt: &mut Runtime, register: AsmRegister64) {
         let Some(value) = self.tracked_value(register) else {
             return;
         };
@@ -191,7 +191,7 @@ impl Allocator {
         self.untrack_register(register);
     }
 
-    pub fn spill_vector(&mut self, rt: &mut Runtime, register: AsmRegisterYmm) {
+    pub(super) fn spill_vector(&mut self, rt: &mut Runtime, register: AsmRegisterYmm) {
         let Some(value) = self.tracked_vector_value(register) else {
             return;
         };
@@ -208,7 +208,7 @@ impl Allocator {
         self.untrack_vector(register);
     }
 
-    pub fn dump(&mut self, rt: &mut Runtime) {
+    pub(super) fn dump(&mut self, rt: &mut Runtime) {
         let registers = self
             .tracked
             .iter()
@@ -230,7 +230,7 @@ impl Allocator {
         }
     }
 
-    pub fn acquire(
+    pub(super) fn acquire(
         &mut self,
         rt: &mut Runtime,
         pinned: &[Slot],
@@ -268,7 +268,7 @@ impl Allocator {
         register
     }
 
-    pub fn acquire_vector(
+    pub(super) fn acquire_vector(
         &mut self,
         rt: &mut Runtime,
         pinned: &[Slot],
@@ -305,7 +305,7 @@ impl Allocator {
         register
     }
 
-    pub fn copy_register(&mut self, rt: &mut Runtime, src: Reference, dst: AsmRegister64) {
+    pub(super) fn copy_register(&mut self, rt: &mut Runtime, src: Reference, dst: AsmRegister64) {
         self.spill(rt, dst);
 
         match src {
@@ -324,7 +324,7 @@ impl Allocator {
         }
     }
 
-    pub fn copy_vector(&mut self, rt: &mut Runtime, src: Reference, dst: AsmRegisterYmm) {
+    pub(super) fn copy_vector(&mut self, rt: &mut Runtime, src: Reference, dst: AsmRegisterYmm) {
         self.spill_vector(rt, dst);
 
         let Reference::Value(value) = src else {
@@ -347,7 +347,7 @@ impl Allocator {
         }
     }
 
-    pub fn replace_register(&mut self, register: AsmRegister64, value: Slot, dirty: bool) {
+    pub(super) fn replace_register(&mut self, register: AsmRegister64, value: Slot, dirty: bool) {
         self.untrack_register(register);
 
         if let Some(previous) = self.tracked_register(value) {
@@ -361,7 +361,7 @@ impl Allocator {
         self.track(register, value, dirty);
     }
 
-    pub fn replace_vector(&mut self, register: AsmRegisterYmm, value: Slot, dirty: bool) {
+    pub(super) fn replace_vector(&mut self, register: AsmRegisterYmm, value: Slot, dirty: bool) {
         self.untrack_vector(register);
 
         if let Some(previous) = self.tracked_vector(value) {
@@ -375,7 +375,7 @@ impl Allocator {
         self.track_vector(register, value, dirty);
     }
 
-    pub fn consume(&mut self, value: Reference) {
+    pub(super) fn consume(&mut self, value: Reference) {
         let Reference::Value(value) = value else {
             return;
         };

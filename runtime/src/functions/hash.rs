@@ -3,7 +3,7 @@ use crate::runtime::Runtime;
 use iced_x86::code_asm::{byte_ptr, r13, r8, rax, rcx, rdx, word_ptr};
 
 // unsigned long (void*, bool)
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     let mut wide_loop = rt.asm.create_label();
     let mut ansi_loop = rt.asm.create_label();
 

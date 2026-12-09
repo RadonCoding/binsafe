@@ -4,7 +4,7 @@ use crate::vm::encoders::{Encode, Keys};
 use std::any::Any;
 
 #[derive(Debug)]
-pub struct VectorMul {
+pub(crate) struct VectorMul {
     pub width: VMWidth,
     pub stride: VMWidth,
     pub precision: VMPrecision,

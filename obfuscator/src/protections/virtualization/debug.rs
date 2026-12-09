@@ -18,7 +18,7 @@ use runtime::vm::encoders::store_memory::StoreMemory;
 use runtime::vm::encoders::store_register::StoreRegister;
 use runtime::vm::encoders::Encode;
 
-pub fn print(
+fn print(
     engine: &mut Engine,
     message: &str,
     register: Option<VMRegister>,

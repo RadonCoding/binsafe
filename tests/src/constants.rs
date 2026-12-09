@@ -7,7 +7,7 @@ use runtime::{
 
 use crate::State;
 
-pub const VIRTUAL_REGISTERS: [VMRegister; 17] = [
+pub(super) const VIRTUAL_REGISTERS: [VMRegister; 17] = [
     VMRegister::Rax,
     VMRegister::Rcx,
     VMRegister::Rdx,
@@ -27,7 +27,7 @@ pub const VIRTUAL_REGISTERS: [VMRegister; 17] = [
     VMRegister::Flags,
 ];
 
-pub const VIRTUAL_VECTORS: [VMVector; 16] = [
+pub(super) const VIRTUAL_VECTORS: [VMVector; 16] = [
     VMVector::Ymm0,
     VMVector::Ymm1,
     VMVector::Ymm2,
@@ -46,7 +46,7 @@ pub const VIRTUAL_VECTORS: [VMVector; 16] = [
     VMVector::Ymm15,
 ];
 
-pub const NATIVE_REGISTERS: &[Register] = &[
+const NATIVE_REGISTERS: &[Register] = &[
     Register::RAX,
     Register::RCX,
     Register::RDX,
@@ -64,9 +64,9 @@ pub const NATIVE_REGISTERS: &[Register] = &[
     Register::R15,
 ];
 
-pub const IMMEDIATES: &[u64] = &[0, 0xFFFF_FFFF_FFFF_FFFF];
+pub(super) const IMMEDIATES: &[u64] = &[0, 0xFFFF_FFFF_FFFF_FFFF];
 
-pub fn baseline() -> State {
+pub(super) fn baseline() -> State {
     let mut state = State::default();
 
     for register in [
@@ -97,16 +97,16 @@ pub fn baseline() -> State {
     state
 }
 
-pub fn vector(mut state: State, register: VMVector, bytes: [u128; 2]) -> State {
+pub(super) fn vector(mut state: State, register: VMVector, bytes: [u128; 2]) -> State {
     state.vectors.insert(register, bytes);
     state
 }
 
-pub fn register(operand: usize, size: usize) -> Register {
+pub(crate) fn register(operand: usize, size: usize) -> Register {
     utils::register_of_size(NATIVE_REGISTERS[operand % NATIVE_REGISTERS.len()], size).unwrap()
 }
 
-pub fn available(used: &[UsedRegister]) -> Register {
+pub(super) fn available(used: &[UsedRegister]) -> Register {
     NATIVE_REGISTERS
         .iter()
         .copied()

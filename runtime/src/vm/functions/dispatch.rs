@@ -17,7 +17,7 @@ use crate::{
 #[cfg(feature = "profile")]
 use crate::debug::{start_profiling, stop_profiling};
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     let mut setup_block = rt.asm.create_label();
     let mut resume_block = rt.asm.create_label();
     let mut decrypt_block = rt.asm.create_label();

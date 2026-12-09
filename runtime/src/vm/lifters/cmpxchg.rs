@@ -8,7 +8,7 @@ use crate::vm::encoders::{
 };
 use crate::vm::lifters::operation_width;
 
-pub fn encode(
+pub(crate) fn encode(
     _mapper: &mut crate::mapper::Mapper,
     instruction: &Instruction,
 ) -> Option<Vec<Box<dyn Encode>>> {

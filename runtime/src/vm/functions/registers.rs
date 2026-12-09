@@ -8,7 +8,7 @@ use crate::{
     },
 };
 
-pub fn capture(rt: &mut Runtime) {
+pub(crate) fn capture(rt: &mut Runtime) {
     for (dst, src) in REGISTERS_TO_NATIVE {
         // mov [r12 + ...], ...
         register::store(rt, r12, dst, src);
@@ -17,7 +17,7 @@ pub fn capture(rt: &mut Runtime) {
     rt.asm.ret().unwrap();
 }
 
-pub fn capture_volatile(rt: &mut Runtime) {
+pub(crate) fn capture_volatile(rt: &mut Runtime) {
     for &(dst, src) in REGISTERS_TO_NATIVE_VOLATILE {
         // mov [r12 + ...], ...
         register::store(rt, r12, dst, src);
@@ -26,7 +26,7 @@ pub fn capture_volatile(rt: &mut Runtime) {
     rt.asm.ret().unwrap();
 }
 
-pub fn capture_nonvolatile(rt: &mut Runtime) {
+pub(crate) fn capture_nonvolatile(rt: &mut Runtime) {
     for &(dst, src) in REGISTERS_TO_NATIVE_NONVOLATILE {
         // mov [r12 + ...], ...
         register::store(rt, r12, dst, src);
@@ -35,7 +35,7 @@ pub fn capture_nonvolatile(rt: &mut Runtime) {
     rt.asm.ret().unwrap();
 }
 
-pub fn restore(rt: &mut Runtime) {
+pub(crate) fn restore(rt: &mut Runtime) {
     for (src, dst) in REGISTERS_TO_NATIVE {
         // mov ..., [r12 + ...]
         register::load(rt, r12, dst, src);
@@ -44,7 +44,7 @@ pub fn restore(rt: &mut Runtime) {
     rt.asm.ret().unwrap();
 }
 
-pub fn copy(rt: &mut Runtime) {
+pub(crate) fn copy(rt: &mut Runtime) {
     for (reg, _) in REGISTERS_TO_NATIVE {
         // mov rax, [rcx + ...]
         register::load(rt, rcx, rax, reg);

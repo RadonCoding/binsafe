@@ -4,7 +4,7 @@ use crate::vm::encoders::{Effect, Encode, Keys};
 use std::any::Any;
 
 #[derive(Debug)]
-pub struct StoreExtend {
+pub(crate) struct StoreExtend {
     pub width: VMWidth,
     pub destination: VMVector,
     pub keys: Keys,

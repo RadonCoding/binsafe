@@ -1,10 +1,10 @@
-use iced_x86::{Instruction, OpKind};
+use iced_x86::{EncodingKind, Instruction, OpKind};
 
 use crate::vm::{
-    bytecode::{VMMemory, VMRegister, VMWidth},
+    bytecode::{VMMemory, VMRegister, VMVector, VMWidth},
     encoders::{
         load_address::LoadAddress, load_immediate::LoadImmediate, load_memory::LoadMemory,
-        load_register::LoadRegister, Encode,
+        load_register::LoadRegister, store_extend::StoreExtend, store_merge::StoreMerge, Encode,
     },
 };
 
@@ -26,8 +26,10 @@ pub mod pcmpeqb;
 pub mod pmovskb;
 pub mod rdtsc;
 pub mod reciprocal;
+pub mod insert;
 pub mod scalar;
 pub mod set;
+pub mod shuffle;
 pub mod stack;
 pub mod transfer;
 pub mod tzcnt;
@@ -83,6 +85,27 @@ fn operation_immediate(instruction: &Instruction, kind: OpKind) -> u64 {
         OpKind::Immediate8to64 => instruction.immediate8to64() as u64,
         OpKind::Immediate32to64 => instruction.immediate32to64() as u64,
         _ => unreachable!(),
+    }
+}
+
+fn store(
+    operations: &mut Vec<Box<dyn Encode>>,
+    instruction: &Instruction,
+    destination: VMVector,
+    width: VMWidth,
+) {
+    if instruction.encoding() == EncodingKind::VEX {
+        operations.push(Box::new(StoreExtend {
+            width,
+            destination,
+            keys: Default::default(),
+        }));
+    } else {
+        operations.push(Box::new(StoreMerge {
+            width,
+            destination,
+            keys: Default::default(),
+        }));
     }
 }
 

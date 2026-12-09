@@ -25,6 +25,6 @@ pub fn operation() -> Program {
     })
 }
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     semantic::compiler::compile(rt, &operation());
 }

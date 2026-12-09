@@ -7,7 +7,7 @@ use crate::vm::encoders::{
 };
 use crate::vm::lifters::operation_width;
 
-pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
+pub(crate) fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     let destination_width = operation_width(instruction, 0);
     let source_register = VMRegister::from(instruction.op1_register());
 

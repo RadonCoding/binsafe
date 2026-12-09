@@ -11,7 +11,7 @@ pub fn operation(rt: &mut Runtime) -> Program {
 
     builder::build(|b| {
         b.write_register(
-            b.constant(mapper.index(VMRegister::NBranch) as u64, VMWidth::Lower64),
+            b.constant(mapper.index(VMRegister::NBranch) as u64),
             b.memory(
                 b.register(mapper, VMRegister::Rsp, VMWidth::Lower64),
                 VMWidth::Lower64,
@@ -19,11 +19,11 @@ pub fn operation(rt: &mut Runtime) -> Program {
             VMWidth::Lower64,
         );
         b.write_register(
-            b.constant(mapper.index(VMRegister::Rsp) as u64, VMWidth::Lower64),
+            b.constant(mapper.index(VMRegister::Rsp) as u64),
             b.add(
                 b.register(mapper, VMRegister::Rsp, VMWidth::Lower64),
                 b.add(
-                    b.constant(8, VMWidth::Lower64),
+                    b.constant(8),
                     b.input(0, VMWidth::Lower64),
                     VMWidth::Lower64,
                 ),
@@ -34,7 +34,7 @@ pub fn operation(rt: &mut Runtime) -> Program {
     })
 }
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     let operation = operation(rt);
     semantic::compiler::compile(rt, &operation);
 }

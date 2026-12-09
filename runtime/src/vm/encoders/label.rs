@@ -8,7 +8,7 @@ use std::{
 static LABEL_ID: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LabelKind {
+enum LabelKind {
     Source,
     Destination,
 }
@@ -34,7 +34,7 @@ impl Label {
         }
     }
 
-    pub fn id(&self) -> usize {
+    pub(super) fn id(&self) -> usize {
         self.id
     }
 }

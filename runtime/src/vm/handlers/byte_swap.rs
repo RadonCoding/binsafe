@@ -15,12 +15,8 @@ pub fn operation() -> Program {
             b.set(
                 output,
                 b.bit_and(
-                    b.bit_shr(
-                        value,
-                        b.sub(b.bit_size(width), b.constant(8, width), width),
-                        width,
-                    ),
-                    b.constant(0xFF, width),
+                    b.bit_shr(value, b.sub(b.bit_size(width), b.constant(8), width), width),
+                    b.constant(0xFF),
                     width,
                 ),
             );
@@ -33,10 +29,10 @@ pub fn operation() -> Program {
                         b.bit_and(
                             b.bit_shr(
                                 value,
-                                b.sub(b.bit_size(width), b.constant(bits, width), width),
+                                b.sub(b.bit_size(width), b.constant(bits), width),
                                 width,
                             ),
-                            b.constant(mask, width),
+                            b.constant(mask),
                             width,
                         ),
                         width,
@@ -52,7 +48,7 @@ pub fn operation() -> Program {
                         b.bit_and(
                             b.bit_shl(
                                 value,
-                                b.sub(b.bit_size(width), b.constant(bits, width), width),
+                                b.sub(b.bit_size(width), b.constant(bits), width),
                                 width,
                             ),
                             b.byte_mask(lane, width),
@@ -68,6 +64,6 @@ pub fn operation() -> Program {
     })
 }
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     semantic::compiler::compile(rt, &operation());
 }

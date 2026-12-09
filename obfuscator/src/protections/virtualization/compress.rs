@@ -65,7 +65,7 @@ fn compress_chunk(data: &[u8]) -> Vec<u8> {
     output
 }
 
-pub fn compress(data: &[u8]) -> Vec<u8> {
+pub(super) fn compress(data: &[u8]) -> Vec<u8> {
     let mut output = Vec::new();
 
     for chunk in data.chunks(4096) {

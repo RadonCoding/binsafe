@@ -53,12 +53,12 @@ fn write_variable(b: &Builder, variables: &[Variable], index: Value, value: Valu
     });
 }
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     let operation = operation(rt);
     semantic::compiler::compile(rt, &operation);
 }
 
-pub fn operation(rt: &mut Runtime) -> Program {
+pub(super) fn operation(rt: &mut Runtime) -> Program {
     let jump = keys(rt, &[VMAction::Jump]);
     let call = keys(rt, &[VMAction::Call]);
     let skip = keys(rt, &[VMAction::Skip]);
@@ -113,7 +113,7 @@ pub fn operation(rt: &mut Runtime) -> Program {
                 });
                 s.on(not.clone(), |b| {
                     let a = b.immediate(mapper, VMWidth::Lower8);
-                    let one = b.constant(1, VMWidth::Lower64);
+                    let one = b.constant(1);
                     let value = b.bit_xor(read_variable(b, &variables, a), one, VMWidth::Lower64);
                     write_variable(b, &variables, dst, value);
                 });
@@ -150,14 +150,14 @@ pub fn operation(rt: &mut Runtime) -> Program {
             b.dispatch(action, |s| {
                 s.on(jump, |b| {
                     b.write_register(
-                        b.constant(mapper.index(VMRegister::NBranch) as u64, VMWidth::Lower64),
+                        b.constant(mapper.index(VMRegister::NBranch) as u64),
                         b.input(0, VMWidth::Lower64),
                         VMWidth::Lower64,
                     )
                 });
                 s.on(call, |b| {
                     b.write_register(
-                        b.constant(mapper.index(VMRegister::NBranch) as u64, VMWidth::Lower64),
+                        b.constant(mapper.index(VMRegister::NBranch) as u64),
                         b.input(0, VMWidth::Lower64),
                         VMWidth::Lower64,
                     );

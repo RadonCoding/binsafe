@@ -17,7 +17,7 @@ const RECIPROCAL_PROBE_INPUT: u32 = 0x4040_0000;
 // Low mantissa bits a hardware 12-bit approximation always leaves zero
 const RECIPROCAL_MANTISSA_MASK: u64 = 0xFFF;
 
-pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>> {
+pub(super) fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>> {
     let mut b = Vec::<Box<dyn Encode>>::new();
 
     // Isolate the hypervisor-present bit from CPUID.1:ECX:

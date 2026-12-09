@@ -5,7 +5,7 @@ use crate::{
     vm::{bytecode::VMRegister, utils::register},
 };
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     let mut fallthrough = rt.asm.create_label();
     let mut restore = rt.asm.create_label();
 

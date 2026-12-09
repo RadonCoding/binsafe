@@ -6,7 +6,7 @@ use crate::{
     },
 };
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     let operation = operation(rt);
     semantic::compiler::compile(rt, &operation);
 }

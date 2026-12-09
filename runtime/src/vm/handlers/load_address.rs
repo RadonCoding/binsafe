@@ -20,7 +20,7 @@ pub fn operation(rt: &mut Runtime) -> Program {
 
         let selector = b.read(VMWidth::Lower8);
         let segment = b.select(selector, |s| {
-            s.on(none, |b| b.constant(0, VMWidth::Lower64));
+            s.on(none, |b| b.constant(0));
             s.on(gs, |b| b.segment());
         });
 
@@ -42,7 +42,7 @@ pub fn operation(rt: &mut Runtime) -> Program {
     })
 }
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     let operation = operation(rt);
     semantic::compiler::compile(rt, &operation);
 }

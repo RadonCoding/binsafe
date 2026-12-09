@@ -2,13 +2,13 @@ use exe::{Buffer, ImageDirectoryEntry, PETranslation, VecPE, PE};
 use std::{collections::HashSet, mem::size_of};
 
 #[repr(C, packed)]
-pub(crate) struct RuntimeFunction {
+pub(super) struct RuntimeFunction {
     begin_address: u32,
     end_address: u32,
     unwind_info_address: u32,
 }
 
-pub fn get_exception_handlers(pe: &VecPE) -> HashSet<u32> {
+pub(super) fn get_exception_handlers(pe: &VecPE) -> HashSet<u32> {
     let mut handlers = HashSet::new();
 
     let exceptions = pe

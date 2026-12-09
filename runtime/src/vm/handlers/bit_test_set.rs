@@ -18,7 +18,7 @@ pub fn operation() -> Program {
                     vec![b.bit_or(
                         base,
                         b.bit_shl(
-                            b.constant(1, width),
+                            b.constant(1),
                             b.bit_and(offset, b.sign_bit(width), width),
                             width,
                         ),
@@ -36,6 +36,6 @@ pub fn operation() -> Program {
     })
 }
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     semantic::compiler::compile(rt, &operation());
 }

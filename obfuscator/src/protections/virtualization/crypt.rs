@@ -1,8 +1,8 @@
 use rand::Rng;
 use runtime::{VM_CIPHER_ROUNDS, VM_INTEGRITY_QWORD};
 
-pub const HEADER_SIZE: usize = size_of::<u32>();
-pub const TRAILER_SIZE: usize = size_of::<u8>() + size_of::<u8>();
+const HEADER_SIZE: usize = size_of::<u32>();
+const TRAILER_SIZE: usize = size_of::<u8>() + size_of::<u8>();
 
 const ENCRYPTED: u8 = 0;
 const DECRYPTED: u8 = 1;
@@ -45,7 +45,7 @@ impl Cipher {
         unprepare_block(block, length);
     }
 
-    pub fn encrypt_payload(&self, block: &mut [u8], key: u64, secret: u64) {
+    pub(super) fn encrypt_payload(&self, block: &mut [u8], key: u64, secret: u64) {
         let length = u32::from_le_bytes(block[..HEADER_SIZE].try_into().unwrap()) as usize;
         let payload = &mut block[HEADER_SIZE..HEADER_SIZE + ((length + 8 + 7) & !7)];
 
@@ -90,7 +90,7 @@ impl Cipher {
     }
 }
 
-pub fn derive_hash(bytes: &[u8], multiplier: u64, addend: u64) -> u64 {
+pub(super) fn derive_hash(bytes: &[u8], multiplier: u64, addend: u64) -> u64 {
     let mut chunks = bytes.chunks_exact(size_of::<u64>());
 
     let mut hash = 0;
@@ -110,7 +110,7 @@ pub fn derive_hash(bytes: &[u8], multiplier: u64, addend: u64) -> u64 {
     hash
 }
 
-pub fn derive_key(bytes: &[u8]) -> u64 {
+pub(super) fn derive_key(bytes: &[u8]) -> u64 {
     let end = bytes.len() - TRAILER_SIZE;
     let start = end - size_of::<u64>();
     u64::from_le_bytes(bytes[start..end].try_into().unwrap())

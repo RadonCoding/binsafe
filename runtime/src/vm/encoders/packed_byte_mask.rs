@@ -4,7 +4,7 @@ use crate::vm::encoders::{Encode, Keys};
 use std::any::Any;
 
 #[derive(Debug)]
-pub struct PackedByteMask {
+pub(crate) struct PackedByteMask {
     pub width: VMWidth,
     pub keys: Keys,
 }

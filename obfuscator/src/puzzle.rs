@@ -345,7 +345,7 @@ fn compounds(engine: &Engine) -> String {
     output
 }
 
-pub fn dump(engine: &Engine, blocks: &[(u32, u32, Vec<u8>)]) -> String {
+pub(super) fn dump(engine: &Engine, blocks: &[(u32, u32, Vec<u8>)]) -> String {
     let base = displacement(engine, DataDef::VmCodeStart);
     let end = displacement(engine, DataDef::VmCodeEnd);
 

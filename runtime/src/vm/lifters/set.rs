@@ -8,7 +8,7 @@ use crate::vm::encoders::store_memory::StoreMemory;
 use crate::vm::encoders::store_register::StoreRegister;
 use crate::vm::encoders::Encode;
 
-pub fn encode(
+pub(crate) fn encode(
     _mapper: &mut crate::mapper::Mapper,
     instruction: &Instruction,
 ) -> Option<Vec<Box<dyn Encode>>> {

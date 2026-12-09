@@ -12,7 +12,7 @@ use crate::vm::transform::immediate::{Node, Schedule};
 use crate::vm::transform::mutation::branch::ground;
 use crate::vm::transform::{Phase, Transform};
 
-pub struct Mutation {
+pub(crate) struct Mutation {
     pub schedule: Rc<RefCell<Schedule>>,
 }
 

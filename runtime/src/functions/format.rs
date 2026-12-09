@@ -3,7 +3,7 @@ use iced_x86::code_asm::{byte_ptr, cl, dl, ptr, r8, r9, rax, rcx, rdx};
 use crate::runtime::Runtime;
 
 // void (char*, unsigned long)
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     let mut convert_loop = rt.asm.create_label();
 
     let mut is_alpha = rt.asm.create_label();

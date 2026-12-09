@@ -4,7 +4,7 @@ use crate::vm::encoders::{Encode, Keys};
 use std::any::Any;
 
 #[derive(Debug)]
-pub struct Div {
+pub(crate) struct Div {
     pub width: VMWidth,
     pub keys: Keys,
 }

@@ -25,18 +25,18 @@ pub fn operation() -> Program {
 
                 let rotated = b.bit_and(
                     amount,
-                    b.bit_or(b.sign_bit(width), b.constant(0x1f, width), width),
+                    b.bit_or(b.sign_bit(width), b.constant(0x1f), width),
                     width,
                 );
 
-                let carry = b.bit_set(output, b.constant(0, width), width);
+                let carry = b.bit_set(output, b.constant(0), width);
                 let overflow = b.greater_than(
                     b.bit_xor(
                         b.bit_shr(output, b.sign_bit(width), width),
-                        b.bit_and(output, b.constant(1, width), width),
+                        b.bit_and(output, b.constant(1), width),
                         width,
                     ),
-                    b.constant(0, width),
+                    b.constant(0),
                     width,
                 );
 
@@ -49,6 +49,6 @@ pub fn operation() -> Program {
     })
 }
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     semantic::compiler::compile(rt, &operation());
 }

@@ -32,7 +32,7 @@ struct Profile {
 }
 
 /// Shuffles `operations` into a semantically equivalent sequence.
-pub struct Permute;
+pub(crate) struct Permute;
 
 impl Transform for Permute {
     fn phase(&self) -> Phase {

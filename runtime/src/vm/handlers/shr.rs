@@ -24,14 +24,14 @@ pub fn operation() -> Program {
                 b.outputs(vec![output], width);
                 let count = b.bit_and(
                     amount,
-                    b.bit_or(b.sign_bit(width), b.constant(0x1f, width), width),
+                    b.bit_or(b.sign_bit(width), b.constant(0x1f), width),
                     width,
                 );
 
-                let carry = b.bit_set(value, b.sub(count, b.constant(1, width), width), width);
+                let carry = b.bit_set(value, b.sub(count, b.constant(1), width), width);
                 let overflow = b.bit_set(value, b.sign_bit(width), width);
                 let sign = b.bit_set(output, b.sign_bit(width), width);
-                let zero = b.equal(output, b.constant(0, width), width);
+                let zero = b.equal(output, b.constant(0), width);
                 let parity = b.parity(output, width);
 
                 b.flags_when(
@@ -49,6 +49,6 @@ pub fn operation() -> Program {
     })
 }
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     semantic::compiler::compile(rt, &operation());
 }

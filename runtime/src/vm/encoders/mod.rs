@@ -24,13 +24,16 @@ pub mod div;
 pub mod exchange;
 pub mod exchange_add;
 pub mod label;
+pub mod insert;
 pub mod load_address;
 pub mod load_immediate;
 pub mod load_memory;
 pub mod load_register;
 pub mod load_vector;
+pub mod load_vector_immediate;
 pub mod mul;
 pub mod or;
+pub mod pack;
 pub mod packed_byte_equal;
 pub mod packed_byte_mask;
 pub mod pop;
@@ -42,6 +45,7 @@ pub mod sar;
 pub mod sbb;
 pub mod shl;
 pub mod shr;
+pub mod shuffle;
 pub mod store_extend;
 pub mod store_memory;
 pub mod store_merge;
@@ -49,6 +53,7 @@ pub mod store_register;
 pub mod sub;
 pub mod timestamp;
 pub mod trailing_zeros;
+pub mod unpack;
 pub mod vector_add;
 pub mod vector_and;
 pub mod vector_and_not;
@@ -65,7 +70,7 @@ pub enum Effect {
     Memory,
 }
 
-pub fn identity(operation: &Box<dyn Encode>) -> usize {
+pub(super) fn identity(operation: &Box<dyn Encode>) -> usize {
     operation.as_ref() as *const dyn Encode as *const () as usize
 }
 
@@ -73,14 +78,14 @@ pub fn identity(operation: &Box<dyn Encode>) -> usize {
 pub struct Keys(Option<Vec<u8>>);
 
 impl Keys {
-    pub fn bytes(&self, count: usize) -> Vec<u8> {
+    fn bytes(&self, count: usize) -> Vec<u8> {
         match &self.0 {
             Some(bytes) => bytes.clone(),
             None => vec![0u8; count * 8],
         }
     }
 
-    pub fn seal(&mut self, count: usize, transform: &mut dyn FnMut(&mut [u8], usize)) {
+    pub(super) fn seal(&mut self, count: usize, transform: &mut dyn FnMut(&mut [u8], usize)) {
         let bytes = self.0.get_or_insert_with(|| vec![0u8; count * 8]);
 
         for index in 0..count {
@@ -88,13 +93,13 @@ impl Keys {
         }
     }
 
-    pub fn write(&mut self, slot: usize, count: usize, key: u64) {
+    pub(super) fn write(&mut self, slot: usize, count: usize, key: u64) {
         let bytes = self.0.get_or_insert_with(|| vec![0u8; count * 8]);
         bytes[slot * 8..slot * 8 + 8].copy_from_slice(&key.to_le_bytes());
     }
 }
 
-pub trait Depth {
+pub(super) trait Depth {
     fn depth(&self) -> i32;
 }
 

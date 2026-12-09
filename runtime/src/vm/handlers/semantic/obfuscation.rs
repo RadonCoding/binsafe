@@ -17,7 +17,7 @@ const PROBABILITY: f64 = 0.75;
 
 const DEPTH: u32 = 4;
 
-pub fn operation(operation: &Operation) -> Operation {
+pub(super) fn operation(operation: &Operation) -> Operation {
     let count = operation.nodes.len().max(4) as u32;
 
     let mut rewriter = Rewriter {
@@ -86,8 +86,8 @@ impl Rewriter {
         self.define(Node::Shift(operator, first, second, width))
     }
 
-    fn immediate(&mut self, value: u64, width: VMWidth) -> Value {
-        self.define(Node::Immediate(value, width))
+    fn immediate(&mut self, value: u64) -> Value {
+        self.define(Node::Immediate(value))
     }
 
     fn reconstruct(&self, node: &Node) -> Node {
@@ -118,6 +118,22 @@ impl Rewriter {
             }
             &Node::ExchangeAdd(first, second, width) => {
                 Node::ExchangeAdd(self.value(first), self.value(second), width)
+            }
+            &Node::Shuffle(first, second, width) => {
+                Node::Shuffle(self.value(first), self.value(second), width)
+            }
+            &Node::Unpack(first, second, width) => {
+                Node::Unpack(self.value(first), self.value(second), width)
+            }
+            &Node::Pack(first, second, width) => {
+                Node::Pack(self.value(first), self.value(second), width)
+            }
+            Node::Compose(values, width) => Node::Compose(
+                values.iter().map(|&value| self.value(value)).collect(),
+                *width,
+            ),
+            &Node::Insert(vector, scalar, width) => {
+                Node::Insert(self.value(vector), self.value(scalar), width)
             }
             &Node::Div(first, second, third, width) => Node::Div(
                 self.value(first),
@@ -203,7 +219,7 @@ impl Rewriter {
                         _ => {
                             let add = self.binary(Binary::Add, a, b, width);
                             let and = self.binary(Binary::And, a, b, width);
-                            let one = self.immediate(1, width);
+                            let one = self.immediate(1);
                             let shifted = self.shift(Shift::Shl, and, one, width);
                             self.push(Node::Binary(Binary::Sub, add, shifted, width))
                         }
@@ -318,13 +334,13 @@ impl Rewriter {
 
                     match self.rng.gen_range(0..2) {
                         0 => {
-                            let zero = self.immediate(0, width);
+                            let zero = self.immediate(0);
                             let negated = self.binary(Binary::Sub, zero, a, width);
-                            let one = self.immediate(1, width);
+                            let one = self.immediate(1);
                             self.push(Node::Binary(Binary::Sub, negated, one, width))
                         }
                         _ => {
-                            let mask = self.immediate(u64::MAX, width);
+                            let mask = self.immediate(u64::MAX);
                             self.push(Node::Binary(Binary::Xor, a, mask, width))
                         }
                     }
@@ -340,7 +356,7 @@ impl Rewriter {
                         0 => {
                             let xor = self.binary(Binary::Xor, a, b, width);
                             let and = self.binary(Binary::And, a, b, width);
-                            let one = self.immediate(1, width);
+                            let one = self.immediate(1);
                             let shifted = self.shift(Shift::Shl, and, one, width);
                             self.push(Node::Binary(Binary::Add, xor, shifted, width))
                         }
@@ -352,7 +368,7 @@ impl Rewriter {
                         _ => {
                             let not_b = self.not(b, width);
                             let difference = self.binary(Binary::Sub, a, not_b, width);
-                            let one = self.immediate(1, width);
+                            let one = self.immediate(1);
                             self.push(Node::Binary(Binary::Sub, difference, one, width))
                         }
                     }
@@ -368,11 +384,11 @@ impl Rewriter {
                         0 => {
                             let not_b = self.not(b, width);
                             let sum = self.binary(Binary::Add, a, not_b, width);
-                            let one = self.immediate(1, width);
+                            let one = self.immediate(1);
                             self.push(Node::Binary(Binary::Add, sum, one, width))
                         }
                         1 => {
-                            let zero = self.immediate(0, width);
+                            let zero = self.immediate(0);
                             let negated = self.binary(Binary::Sub, zero, b, width);
                             self.push(Node::Binary(Binary::Add, a, negated, width))
                         }
@@ -380,7 +396,7 @@ impl Rewriter {
                             let xor = self.binary(Binary::Xor, a, b, width);
                             let not_a = self.not(a, width);
                             let and = self.binary(Binary::And, not_a, b, width);
-                            let one = self.immediate(1, width);
+                            let one = self.immediate(1);
                             let shifted = self.shift(Shift::Shl, and, one, width);
                             self.push(Node::Binary(Binary::Sub, xor, shifted, width))
                         }
@@ -432,9 +448,6 @@ impl Rewriter {
                     .map(|statement| self.statement(statement))
                     .collect(),
             ),
-            Statement::Jumps(selector, targets) => {
-                Statement::Jumps(self.value(*selector), targets.clone())
-            }
             Statement::Calls(selector, targets) => {
                 Statement::Calls(self.value(*selector), targets.clone())
             }

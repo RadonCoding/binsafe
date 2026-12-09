@@ -13,7 +13,7 @@ use windows::Win32::{
     },
 };
 
-pub unsafe extern "system" fn virtual_handler(info: *mut EXCEPTION_POINTERS) -> i32 {
+pub(super) unsafe extern "system" fn virtual_handler(info: *mut EXCEPTION_POINTERS) -> i32 {
     let terminate = {
         let mut registry = VIRTUAL_REGISTRY.lock().unwrap();
 
@@ -34,7 +34,7 @@ pub unsafe extern "system" fn virtual_handler(info: *mut EXCEPTION_POINTERS) -> 
     EXCEPTION_CONTINUE_SEARCH
 }
 
-pub unsafe extern "system" fn native_handler(info: *mut EXCEPTION_POINTERS) -> i32 {
+pub(super) unsafe extern "system" fn native_handler(info: *mut EXCEPTION_POINTERS) -> i32 {
     let terminate = {
         let mut registry = NATIVE_REGISTRY.lock().unwrap();
 
@@ -48,6 +48,15 @@ pub unsafe extern "system" fn native_handler(info: *mut EXCEPTION_POINTERS) -> i
                 }
 
                 ptr::copy_nonoverlapping((*info).ContextRecord, *context as *mut CONTEXT, 1);
+
+                let source =
+                    LocateXStateFeature((*info).ContextRecord, XSTATE_AVX, None) as *const M128A;
+                let destination =
+                    LocateXStateFeature(*context as *mut CONTEXT, XSTATE_AVX, None) as *mut M128A;
+
+                if !source.is_null() && !destination.is_null() {
+                    ptr::copy_nonoverlapping(source, destination, VIRTUAL_VECTORS.len());
+                }
 
                 true
             } else {
@@ -69,7 +78,7 @@ pub unsafe extern "system" fn native_handler(info: *mut EXCEPTION_POINTERS) -> i
     EXCEPTION_CONTINUE_SEARCH
 }
 
-pub fn write_register(context: &mut CONTEXT, register: VMRegister, value: u64) {
+pub(super) fn write_register(context: &mut CONTEXT, register: VMRegister, value: u64) {
     match register {
         VMRegister::Rax => context.Rax = value,
         VMRegister::Rcx => context.Rcx = value,
@@ -92,7 +101,7 @@ pub fn write_register(context: &mut CONTEXT, register: VMRegister, value: u64) {
     }
 }
 
-pub fn read_register(context: &CONTEXT, register: VMRegister) -> u64 {
+pub(super) fn read_register(context: &CONTEXT, register: VMRegister) -> u64 {
     match register {
         VMRegister::Rax => context.Rax,
         VMRegister::Rcx => context.Rcx,
@@ -115,7 +124,7 @@ pub fn read_register(context: &CONTEXT, register: VMRegister) -> u64 {
     }
 }
 
-pub unsafe fn write_vectors(context: &mut CONTEXT, vectors: &HashMap<VMVector, [u128; 2]>) {
+pub(super) unsafe fn write_vectors(context: &mut CONTEXT, vectors: &HashMap<VMVector, [u128; 2]>) {
     let upper = LocateXStateFeature(context, XSTATE_AVX, None) as *mut M128A;
 
     for (&vector, &value) in vectors {
@@ -133,7 +142,7 @@ pub unsafe fn write_vectors(context: &mut CONTEXT, vectors: &HashMap<VMVector, [
     }
 }
 
-pub unsafe fn read_vectors(context: &mut CONTEXT) -> HashMap<VMVector, [u128; 2]> {
+pub(super) unsafe fn read_vectors(context: &mut CONTEXT) -> HashMap<VMVector, [u128; 2]> {
     let upper = LocateXStateFeature(context, XSTATE_AVX, None) as *const M128A;
 
     VIRTUAL_VECTORS
@@ -158,7 +167,7 @@ pub unsafe fn read_vectors(context: &mut CONTEXT) -> HashMap<VMVector, [u128; 2]
         .collect()
 }
 
-pub fn initialize_context(flags: CONTEXT_FLAGS) -> (Vec<u8>, *mut CONTEXT) {
+pub(super) fn initialize_context(flags: CONTEXT_FLAGS) -> (Vec<u8>, *mut CONTEXT) {
     let mut length = 0;
 
     unsafe {

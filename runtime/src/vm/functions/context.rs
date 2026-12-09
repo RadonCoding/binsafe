@@ -10,7 +10,7 @@ use crate::{
     VM_SCRATCH_SIZE, VM_STACK_SIZE,
 };
 
-pub fn create(rt: &mut Runtime) {
+pub(crate) fn create(rt: &mut Runtime) {
     // push r12
     rt.asm.push(r12).unwrap();
     // push r13
@@ -104,7 +104,7 @@ pub fn create(rt: &mut Runtime) {
     rt.asm.ret().unwrap();
 }
 
-pub fn delete(rt: &mut Runtime) {
+pub(crate) fn delete(rt: &mut Runtime) {
     // push r12
     rt.asm.push(r12).unwrap();
     // push r13

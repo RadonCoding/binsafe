@@ -22,7 +22,7 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     }
 }
 
-pub fn wide<O: Encode + 'static>(
+pub(super) fn wide<O: Encode + 'static>(
     instruction: &Instruction,
     make: impl Fn(VMWidth) -> O,
 ) -> Option<Vec<Box<dyn Encode>>> {
@@ -70,7 +70,7 @@ pub fn wide<O: Encode + 'static>(
     Some(operations)
 }
 
-pub fn narrow(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
+fn narrow(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     let mut operations = Vec::<Box<dyn Encode>>::new();
 
     let destination_width = VMWidth::from(instruction.op0_register());

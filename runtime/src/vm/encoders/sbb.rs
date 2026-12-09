@@ -4,7 +4,7 @@ use crate::vm::encoders::{Effect, Encode, Keys};
 use std::any::Any;
 
 #[derive(Debug)]
-pub struct Sbb {
+pub(crate) struct Sbb {
     pub width: VMWidth,
     pub keys: Keys,
 }

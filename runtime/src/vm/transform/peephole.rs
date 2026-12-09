@@ -4,7 +4,7 @@ use crate::vm::encoders::store_register::StoreRegister;
 use crate::vm::encoders::Encode;
 use crate::vm::transform::{overwritten, Phase, Transform};
 
-pub struct Peephole;
+pub(crate) struct Peephole;
 
 impl Transform for Peephole {
     fn phase(&self) -> Phase {

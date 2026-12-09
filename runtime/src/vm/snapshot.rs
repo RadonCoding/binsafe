@@ -53,13 +53,13 @@ pub struct Snapshots {
 }
 
 impl Snapshots {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             snapshots: Vec::new(),
         }
     }
 
-    pub fn record(&mut self, phase: Phase, operations: &[Box<dyn Encode>]) {
+    pub(super) fn record(&mut self, phase: Phase, operations: &[Box<dyn Encode>]) {
         self.snapshots.push(Snapshot::new(phase, operations));
     }
 }

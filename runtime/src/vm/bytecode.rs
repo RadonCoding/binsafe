@@ -3,9 +3,9 @@ use crate::mapper::Mapper;
 use crate::runtime::Runtime;
 use crate::vm::encoders::Encode;
 use crate::vm::lifters::{
-    arithmetic, branch, bsr, bswap, bt, cmov, cmpxchg, convert, cpuid, divide, extend, integer,
-    lea, multiply, pcmpeqb, pmovskb, rdtsc, reciprocal, scalar, set, stack, transfer, tzcnt, xadd,
-    xchg,
+    arithmetic, branch, bsr, bswap, bt, cmov, cmpxchg, convert, cpuid, divide, extend, insert,
+    integer, lea, multiply, pcmpeqb, pmovskb, rdtsc, reciprocal, scalar, set, shuffle, stack,
+    transfer, tzcnt, xadd, xchg,
 };
 use crate::vm::snapshot::Snapshots;
 use crate::vm::transform::entangle::Entangle;
@@ -33,6 +33,7 @@ mapped! {
         LoadMemory,
         LoadAddress,
         LoadVector,
+        LoadVectorImmediate,
         // Store
         StoreRegister,
         StoreMemory,
@@ -71,6 +72,10 @@ mapped! {
         // Vector
         PackedByteMask,
         PackedByteEqual,
+        Shuffle,
+        Unpack,
+        Pack,
+        Insert,
         VectorAnd,
         VectorAndNot,
         VectorOr,
@@ -103,7 +108,7 @@ mapped! {
 }
 
 impl Flag {
-    pub fn native(self) -> i32 {
+    pub(super) fn native(self) -> i32 {
         match self {
             Flag::Carry => 0,
             Flag::Reserved1 => 1,
@@ -257,6 +262,13 @@ mapped! {
 }
 
 mapped! {
+    VMInterleave {
+        Low,
+        High,
+    }
+}
+
+mapped! {
     VMWidth {
         Lower8,
         Higher8,
@@ -274,7 +286,7 @@ mapped! {
 }
 
 impl VMWidth {
-    pub fn size(self) -> usize {
+    pub(super) fn size(self) -> usize {
         match self {
             VMWidth::Lower8 | VMWidth::Higher8 | VMWidth::SLower8 => 1,
             VMWidth::Lower16 | VMWidth::Higher16 | VMWidth::SLower16 => 2,
@@ -285,11 +297,7 @@ impl VMWidth {
         }
     }
 
-    pub fn slots(self) -> i32 {
-        (self.size() / 8).max(1) as i32
-    }
-
-    pub fn signed(self) -> Self {
+    pub(super) fn signed(self) -> Self {
         match self {
             VMWidth::Lower8 | VMWidth::Higher8 | VMWidth::SLower8 => VMWidth::SLower8,
             VMWidth::Lower16 | VMWidth::SLower16 => VMWidth::SLower16,
@@ -299,7 +307,7 @@ impl VMWidth {
         }
     }
 
-    pub fn mask(self) -> u64 {
+    pub(crate) fn mask(self) -> u64 {
         let bits = (self.size() * 8).min(64);
 
         if bits == 64 {
@@ -465,21 +473,21 @@ impl Expression {
         }
     }
 
-    pub fn eq(first: Flag, second: Flag) -> Expression {
+    pub(super) fn eq(first: Flag, second: Flag) -> Expression {
         Expression::Not(Box::new(Expression::Xor(
             Box::new(Expression::Flag(first)),
             Box::new(Expression::Flag(second)),
         )))
     }
 
-    pub fn neq(first: Flag, second: Flag) -> Expression {
+    pub(super) fn neq(first: Flag, second: Flag) -> Expression {
         Expression::Xor(
             Box::new(Expression::Flag(first)),
             Box::new(Expression::Flag(second)),
         )
     }
 
-    pub fn all(conditions: Vec<Expression>) -> Expression {
+    pub(super) fn all(conditions: Vec<Expression>) -> Expression {
         conditions
             .into_iter()
             .reduce(|accumulator, condition| {
@@ -488,7 +496,7 @@ impl Expression {
             .unwrap()
     }
 
-    pub fn any(conditions: Vec<Expression>) -> Expression {
+    pub(super) fn any(conditions: Vec<Expression>) -> Expression {
         conditions
             .into_iter()
             .reduce(|accumulator, condition| {
@@ -497,14 +505,14 @@ impl Expression {
             .unwrap()
     }
 
-    pub fn tautology() -> Expression {
+    pub(super) fn tautology() -> Expression {
         Expression::Not(Box::new(Expression::Xor(
             Box::new(Expression::Flag(Flag::Zero)),
             Box::new(Expression::Flag(Flag::Zero)),
         )))
     }
 
-    pub fn contradiction() -> Expression {
+    pub(super) fn contradiction() -> Expression {
         Expression::Xor(
             Box::new(Expression::Flag(Flag::Zero)),
             Box::new(Expression::Flag(Flag::Zero)),
@@ -513,7 +521,7 @@ impl Expression {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Phase {
+pub(super) enum Phase {
     Lift,
     Mutation,
     Permute,
@@ -525,7 +533,7 @@ pub enum Phase {
 }
 
 impl Phase {
-    pub fn identifier(&self) -> &'static str {
+    pub(super) fn identifier(&self) -> &'static str {
         match self {
             Self::Lift => "lift",
             Self::Mutation => "mutation",
@@ -641,7 +649,33 @@ pub fn lift(mapper: &mut Mapper, instructions: &[Instruction]) -> Option<Vec<Box
             | Mnemonic::Divps
             | Mnemonic::Vdivps
             | Mnemonic::Divpd
-            | Mnemonic::Vdivpd => arithmetic::encode(instruction)?,
+            | Mnemonic::Vdivpd
+            | Mnemonic::Pshufb
+            | Mnemonic::Vpshufb
+            | Mnemonic::Punpcklbw
+            | Mnemonic::Vpunpcklbw
+            | Mnemonic::Punpckhbw
+            | Mnemonic::Vpunpckhbw
+            | Mnemonic::Punpcklwd
+            | Mnemonic::Vpunpcklwd
+            | Mnemonic::Punpckhwd
+            | Mnemonic::Vpunpckhwd
+            | Mnemonic::Punpckldq
+            | Mnemonic::Vpunpckldq
+            | Mnemonic::Punpckhdq
+            | Mnemonic::Vpunpckhdq
+            | Mnemonic::Punpcklqdq
+            | Mnemonic::Vpunpcklqdq
+            | Mnemonic::Punpckhqdq
+            | Mnemonic::Vpunpckhqdq
+            | Mnemonic::Packsswb
+            | Mnemonic::Vpacksswb
+            | Mnemonic::Packuswb
+            | Mnemonic::Vpackuswb
+            | Mnemonic::Packssdw
+            | Mnemonic::Vpackssdw
+            | Mnemonic::Packusdw
+            | Mnemonic::Vpackusdw => arithmetic::encode(instruction)?,
             Mnemonic::Mul | Mnemonic::Imul => multiply::encode(instruction)?,
             Mnemonic::Div | Mnemonic::Idiv => divide::encode(instruction)?,
             Mnemonic::Tzcnt => tzcnt::encode(instruction)?,
@@ -666,7 +700,14 @@ pub fn lift(mapper: &mut Mapper, instructions: &[Instruction]) -> Option<Vec<Box
             Mnemonic::Movss | Mnemonic::Movsd => scalar::encode(instruction)?,
             Mnemonic::Movzx | Mnemonic::Movsx | Mnemonic::Movsxd => extend::encode(instruction)?,
             Mnemonic::Push | Mnemonic::Pop => stack::encode(instruction)?,
-            Mnemonic::Pcmpeqb => pcmpeqb::encode(instruction)?,
+            Mnemonic::Pcmpeqb | Mnemonic::Vpcmpeqb => pcmpeqb::encode(instruction)?,
+            Mnemonic::Pinsrw | Mnemonic::Vpinsrw => insert::encode(instruction)?,
+            Mnemonic::Pshufd
+            | Mnemonic::Vpshufd
+            | Mnemonic::Pshuflw
+            | Mnemonic::Vpshuflw
+            | Mnemonic::Pshufhw
+            | Mnemonic::Vpshufhw => shuffle::encode(instruction)?,
             Mnemonic::Pmovmskb => pmovskb::encode(instruction)?,
             Mnemonic::Seta
             | Mnemonic::Setae

@@ -4,7 +4,7 @@ use crate::vm::encoders::{Effect, Encode};
 use std::any::Any;
 
 #[derive(Debug)]
-pub struct Compound {
+pub(crate) struct Compound {
     pub index: usize,
     pub members: Vec<Box<dyn Encode>>,
 }

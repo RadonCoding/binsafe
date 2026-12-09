@@ -5,7 +5,7 @@ use crate::{
 };
 
 use iced_x86::code_asm::{
-    asm_traits::{CodeAsmAdd, CodeAsmCmp, CodeAsmImul2, CodeAsmMov, CodeAsmSub},
+    asm_traits::{CodeAsmAdd, CodeAsmCmp, CodeAsmMov, CodeAsmSub},
     ptr, qword_ptr, AsmMemoryOperand, AsmRegister64, CodeAssembler,
 };
 
@@ -67,7 +67,7 @@ pub fn unpack(rt: &mut Runtime, src: AsmRegister64, dst: AsmRegister64, tmp: Asm
     }
 }
 
-pub fn load<T>(rt: &mut Runtime, base: AsmRegister64, dst: T, src: VMRegister)
+pub(crate) fn load<T>(rt: &mut Runtime, base: AsmRegister64, dst: T, src: VMRegister)
 where
     CodeAssembler: CodeAsmMov<T, AsmMemoryOperand>,
 {
@@ -87,7 +87,7 @@ where
         .unwrap();
 }
 
-pub fn add_to_virtual<T>(rt: &mut Runtime, base: AsmRegister64, dst: VMRegister, src: T)
+pub(crate) fn add_to_virtual<T>(rt: &mut Runtime, base: AsmRegister64, dst: VMRegister, src: T)
 where
     CodeAssembler: CodeAsmAdd<AsmMemoryOperand, T>,
 {
@@ -97,7 +97,7 @@ where
         .unwrap();
 }
 
-pub fn sub_from_virtual<T>(rt: &mut Runtime, base: AsmRegister64, dst: VMRegister, src: T)
+pub(crate) fn sub_from_virtual<T>(rt: &mut Runtime, base: AsmRegister64, dst: VMRegister, src: T)
 where
     CodeAssembler: CodeAsmSub<AsmMemoryOperand, T>,
 {
@@ -107,7 +107,7 @@ where
         .unwrap();
 }
 
-pub fn sub_from_native<T>(rt: &mut Runtime, base: AsmRegister64, dst: T, src: VMRegister)
+pub(crate) fn sub_from_native<T>(rt: &mut Runtime, base: AsmRegister64, dst: T, src: VMRegister)
 where
     CodeAssembler: CodeAsmSub<T, AsmMemoryOperand>,
 {
@@ -117,7 +117,7 @@ where
         .unwrap();
 }
 
-pub fn cmp_with_native<T>(rt: &mut Runtime, base: AsmRegister64, dst: VMRegister, src: T)
+pub(crate) fn cmp_with_native<T>(rt: &mut Runtime, base: AsmRegister64, dst: VMRegister, src: T)
 where
     CodeAssembler: CodeAsmCmp<AsmMemoryOperand, T>,
 {
@@ -127,24 +127,14 @@ where
         .unwrap();
 }
 
-pub fn imul_with_virtual<T>(rt: &mut Runtime, base: AsmRegister64, dst: T, src: VMRegister)
-where
-    CodeAssembler: CodeAsmImul2<T, AsmMemoryOperand>,
-{
-    // imul ..., [...]
-    rt.asm
-        .imul_2(dst, ptr(base + rt.mapper.index(src) as i32 * 8))
-        .unwrap();
-}
-
-pub fn push(rt: &mut Runtime, base: AsmRegister64, dst: VMRegister) {
+pub(crate) fn push(rt: &mut Runtime, base: AsmRegister64, dst: VMRegister) {
     // push [...]
     rt.asm
         .push(qword_ptr(base + rt.mapper.index(dst) as i32 * 8))
         .unwrap();
 }
 
-pub fn pop(rt: &mut Runtime, base: AsmRegister64, dst: VMRegister) {
+pub(crate) fn pop(rt: &mut Runtime, base: AsmRegister64, dst: VMRegister) {
     // pop [...]
     rt.asm
         .pop(qword_ptr(base + rt.mapper.index(dst) as i32 * 8))

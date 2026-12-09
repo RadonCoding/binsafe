@@ -6,7 +6,7 @@ use crate::vm::encoders::{Depth, Encode};
 use crate::vm::transform::Transform;
 
 /// Mints a random key per scratch-stack edge and writes it into both ends so only the matched consumer decodes the producer.
-pub struct Entangle;
+pub(crate) struct Entangle;
 
 impl Transform for Entangle {
     fn phase(&self) -> Phase {

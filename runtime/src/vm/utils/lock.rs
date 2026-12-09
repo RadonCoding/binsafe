@@ -37,20 +37,20 @@ fn release(rt: &mut Runtime, def: BoolDef) {
     rt.asm.mov(byte_ptr(rt.bool_labels[&def]), 0x0).unwrap();
 }
 
-pub fn acquire_global(rt: &mut Runtime, scratch: AsmRegister8, label: Option<&mut CodeLabel>) {
+pub(crate) fn acquire_global(rt: &mut Runtime, scratch: AsmRegister8, label: Option<&mut CodeLabel>) {
     acquire(rt, scratch, label, BoolDef::IsLocked);
 }
 
-pub fn release_global(rt: &mut Runtime) {
+pub(crate) fn release_global(rt: &mut Runtime) {
     release(rt, BoolDef::IsLocked);
 }
 
 #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
-pub fn acquire_debug(rt: &mut Runtime, scratch: AsmRegister8, label: Option<&mut CodeLabel>) {
+pub(crate) fn acquire_debug(rt: &mut Runtime, scratch: AsmRegister8, label: Option<&mut CodeLabel>) {
     acquire(rt, scratch, label, BoolDef::IsDebugged);
 }
 
 #[cfg(any(debug_assertions, feature = "profile", feature = "trace"))]
-pub fn release_debug(rt: &mut Runtime) {
+pub(crate) fn release_debug(rt: &mut Runtime) {
     release(rt, BoolDef::IsDebugged);
 }

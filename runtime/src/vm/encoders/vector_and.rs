@@ -4,7 +4,7 @@ use crate::vm::encoders::{Encode, Keys};
 use std::any::Any;
 
 #[derive(Debug)]
-pub struct VectorAnd {
+pub(crate) struct VectorAnd {
     pub width: VMWidth,
     pub keys: Keys,
 }

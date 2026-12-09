@@ -68,20 +68,20 @@ const XSTATE_AVX: u32 = 2;
 const XSTATE_MASK_AVX: u64 = 4;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct State {
+struct State {
     pub registers: HashMap<VMRegister, u64>,
     pub vectors: HashMap<VMVector, [u128; 2]>,
     pub exception: Option<u32>,
 }
 
-pub enum Difference {
+enum Difference {
     Register(VMRegister, u64, u64),
     Vector(VMVector, [u128; 2], [u128; 2]),
     Exception(u32, u32),
 }
 
 impl State {
-    pub fn with<T: TryInto<u64>>(mut self, register: VMRegister, value: T) -> Self
+    fn with<T: TryInto<u64>>(mut self, register: VMRegister, value: T) -> Self
     where
         T::Error: std::fmt::Debug,
     {
@@ -89,11 +89,7 @@ impl State {
         self
     }
 
-    pub fn zeroed(self, register: VMRegister) -> Self {
-        self.with(register, 0u64)
-    }
-
-    pub fn compare(&self, other: &Self) -> Vec<Difference> {
+    fn compare(&self, other: &Self) -> Vec<Difference> {
         let mut differences = Vec::new();
 
         match (self.exception, other.exception) {
@@ -135,14 +131,14 @@ impl State {
     }
 }
 
-pub struct Executor {
+struct Executor {
     pub rt: Runtime,
     pub memory: *mut c_void,
     pub entry: Vec<u64>,
 }
 
 impl Executor {
-    pub const SIZE: usize = 0x4000000;
+    const SIZE: usize = 0x4000000;
 
     pub fn new() -> Self {
         let mut rt = Runtime::new(64);
@@ -183,7 +179,7 @@ impl Executor {
         }
     }
 
-    pub fn run_virtual(&mut self, state: State, bytes: &[u8]) -> State {
+    fn run_virtual(&mut self, state: State, bytes: &[u8]) -> State {
         // call ...
         self.rt
             .asm
@@ -393,7 +389,7 @@ impl Executor {
         }
     }
 
-    pub fn run_native(&mut self, state: State, instructions: &[Instruction]) -> State {
+    fn run_native(&mut self, state: State, instructions: &[Instruction]) -> State {
         let ip = self.memory as u64;
 
         let result = BlockEncoder::encode(
@@ -503,19 +499,14 @@ impl Executor {
         Cipher::new(self.rt.keys.multiplier, self.rt.keys.addend)
     }
 
-    pub fn encrypt_block(&self, block: &mut Vec<u8>) {
+    pub(crate) fn encrypt_block(&self, block: &mut Vec<u8>) {
         self.cipher()
             .encrypt_block(block, self.rt.keys.initializer, 0);
     }
 
-    pub fn decrypt_payload(&self, block: &mut Vec<u8>) {
+    pub(crate) fn decrypt_payload(&self, block: &mut Vec<u8>) {
         self.cipher()
             .decrypt_payload(block, self.rt.keys.initializer, 0);
-    }
-
-    pub fn decrypt_block(&self, block: &mut Vec<u8>) {
-        self.cipher()
-            .decrypt_block(block, self.rt.keys.initializer, 0);
     }
 }
 

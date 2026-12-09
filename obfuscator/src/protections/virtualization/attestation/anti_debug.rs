@@ -21,7 +21,7 @@ const THREAD_HIDE_FROM_DEBUGGER: u64 = 0x11;
 const STATUS_PORT_NOT_SET: u64 = 0xc0000353;
 const STATUS_SUCCESS: u64 = 0;
 
-pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>> {
+pub(super) fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
 
     instructions.extend(reserve(0x30));
@@ -85,7 +85,7 @@ fn query_kd_debugger_enabled(engine: &mut Engine, expected: &mut u64) -> Vec<Box
     // ReturnLength -> R9
     b.extend(set_register(VMRegister::R9, 0));
     // NtQuerySystemInformation
-    b.extend(invoke(engine, VMRegister::Rax));
+    b.extend(invoke(engine, Some(VMRegister::Rax)));
 
     b.extend(accumulate_immediate(
         engine,
@@ -148,7 +148,7 @@ fn query_process_debug_object_handle(
         0,
     ));
     // NtQueryInformationProcess
-    b.extend(invoke(engine, VMRegister::Rax));
+    b.extend(invoke(engine, Some(VMRegister::Rax)));
 
     b.extend(accumulate_immediate(
         engine,
@@ -192,7 +192,7 @@ fn set_hide_from_debugger(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dy
     // ThreadInformationLength -> R9
     b.extend(set_register(VMRegister::R9, 0));
     // NtSetInformationThread
-    b.extend(invoke(engine, VMRegister::Rax));
+    b.extend(invoke(engine, Some(VMRegister::Rax)));
 
     b.extend(accumulate_immediate(
         engine,
@@ -242,7 +242,7 @@ fn query_hide_from_debbuger(engine: &mut Engine, expected: &mut u64) -> Vec<Box<
         0,
     ));
     // NtQueryInformationThread
-    b.extend(invoke(engine, VMRegister::Rax));
+    b.extend(invoke(engine, Some(VMRegister::Rax)));
 
     b.extend(accumulate_immediate(
         engine,

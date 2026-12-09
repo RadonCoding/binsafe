@@ -8,7 +8,7 @@ use crate::{
     },
 };
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     let mut initialized = rt.asm.create_label();
 
     let mut execute_loop = rt.asm.create_label();

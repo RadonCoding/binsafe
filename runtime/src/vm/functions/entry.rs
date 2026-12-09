@@ -11,7 +11,7 @@ use crate::{
 #[cfg(feature = "profile")]
 use crate::debug::{start_profiling, stop_profiling};
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     let mut acquire_global = rt.asm.create_label();
 
     let mut invoke_ginit = rt.asm.create_label();

@@ -5,7 +5,7 @@ use crate::{
     vm::{bytecode::VMRegister, utils},
 };
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     let mut skip_shadow = rt.asm.create_label();
 
     // push r12

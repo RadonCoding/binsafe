@@ -5,7 +5,7 @@ use crate::{
     vm::{bytecode::VMRegister, utils, VECTORS_TO_NATIVE},
 };
 
-pub fn avx(rt: &mut Runtime) {
+pub(crate) fn avx(rt: &mut Runtime) {
     let mut sse = rt.asm.create_label();
     let mut check = rt.asm.create_label();
     let mut epilogue = rt.asm.create_label();
@@ -85,7 +85,7 @@ pub fn avx(rt: &mut Runtime) {
     }
 }
 
-pub fn capture(rt: &mut Runtime) {
+pub(crate) fn capture(rt: &mut Runtime) {
     let mut sse = rt.asm.create_label();
 
     // push r13
@@ -124,7 +124,7 @@ pub fn capture(rt: &mut Runtime) {
     }
 }
 
-pub fn restore(rt: &mut Runtime) {
+pub(crate) fn restore(rt: &mut Runtime) {
     let mut sse = rt.asm.create_label();
 
     // call ...
@@ -160,7 +160,7 @@ pub fn restore(rt: &mut Runtime) {
     }
 }
 
-pub fn copy(rt: &mut Runtime) {
+pub(crate) fn copy(rt: &mut Runtime) {
     let mut sse = rt.asm.create_label();
 
     // push r13

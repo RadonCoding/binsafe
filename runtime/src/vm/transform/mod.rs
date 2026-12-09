@@ -18,7 +18,7 @@ pub mod peephole;
 pub mod permute;
 pub mod scramble;
 
-pub trait Transform {
+pub(super) trait Transform {
     fn phase(&self) -> Phase;
 
     fn run(
@@ -30,7 +30,7 @@ pub trait Transform {
 }
 
 /// Groups operations into depth-balanced atoms, appending any trailing unbalanced run as a final atom.
-pub fn atomize(operations: Vec<Box<dyn Encode>>) -> Vec<Vec<Box<dyn Encode>>> {
+fn atomize(operations: Vec<Box<dyn Encode>>) -> Vec<Vec<Box<dyn Encode>>> {
     let mut atoms = Vec::new();
     let mut current = Vec::new();
     let mut depth = 0;
@@ -55,7 +55,7 @@ pub fn atomize(operations: Vec<Box<dyn Encode>>) -> Vec<Vec<Box<dyn Encode>>> {
 }
 
 /// Atomizes `operations` into depth-balanced atoms, collapsing into one if the sequence is unbalanced.
-pub fn collapse(operations: Vec<Box<dyn Encode>>) -> Vec<Vec<Box<dyn Encode>>> {
+fn collapse(operations: Vec<Box<dyn Encode>>) -> Vec<Vec<Box<dyn Encode>>> {
     let mut atoms = atomize(operations);
 
     if atoms.len() <= 1 {
@@ -68,7 +68,7 @@ pub fn collapse(operations: Vec<Box<dyn Encode>>) -> Vec<Vec<Box<dyn Encode>>> {
 }
 
 /// Recursively descends into [`Encode::children_mut`], applying `f` to each level after its children have been processed.
-pub fn descend<F>(operations: &mut Vec<Box<dyn Encode>>, mut f: F)
+fn descend<F>(operations: &mut Vec<Box<dyn Encode>>, mut f: F)
 where
     F: FnMut(&mut Vec<Box<dyn Encode>>),
 {
@@ -86,7 +86,7 @@ where
 }
 
 /// Per-leaf deadzone mask computed against `effect` via a backward walk over the leaves.
-pub fn deadzones(
+fn deadzones(
     operations: &mut [Box<dyn Encode>],
     effect: impl Fn(&Effect) -> bool,
 ) -> Vec<bool> {
@@ -193,7 +193,7 @@ fn effects(atom: &Vec<Box<dyn Encode>>) -> (HashSet<VMRegister>, HashSet<VMRegis
 }
 
 /// Finds [`VMRegister`]s in future atoms available to store intermediate state without conflicts.
-pub fn vacant(
+fn vacant(
     atoms: &[Vec<Box<dyn Encode>>],
     pair: usize,
     count: usize,

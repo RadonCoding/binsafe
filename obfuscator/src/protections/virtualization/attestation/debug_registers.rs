@@ -18,7 +18,7 @@ const DR2: i32 = 0x78;
 const DR3: i32 = 0x80;
 const DR7: i32 = 0x90;
 
-pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>> {
+pub(super) fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>> {
     let mut b = Vec::<Box<dyn Encode>>::new();
 
     b.extend(reserve(0x4F0));
@@ -51,7 +51,7 @@ pub fn generate(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>>
         CONTEXT_DEBUG_REGISTERS,
     ));
     // NtGetContextThread
-    b.extend(invoke(engine, VMRegister::Rax));
+    b.extend(invoke(engine, Some(VMRegister::Rax)));
 
     b.extend(accumulate_immediate(
         engine,

@@ -50,6 +50,7 @@ mapped! {
         VmHandlerStoreRegister,
         VmHandlerStoreMemory,
         VmHandlerLoadVector,
+        VmHandlerLoadVectorImmediate,
         VmHandlerStoreMerge,
         VmHandlerStoreExtend,
         VmHandlerAdd,
@@ -81,6 +82,10 @@ mapped! {
         VmHandlerDiscard,
         VmHandlerPackedByteMask,
         VmHandlerPackedByteEqual,
+        VmHandlerShuffle,
+        VmHandlerUnpack,
+        VmHandlerPack,
+        VmHandlerInsert,
         VmHandlerVectorAnd,
         VmHandlerVectorAndNot,
         VmHandlerVectorOr,
@@ -130,6 +135,8 @@ mapped! {
         VmLoaderHeader,
         VmLoaderSections,
         VmLoaderNames,
+        VmLoaderTls,
+        VmLoaderRelocations,
         VmTrampolines,
         VehEnd,
         ImportAddresses,
@@ -222,7 +229,7 @@ mapped! {
 }
 
 impl ImportDef {
-    pub fn get(&self) -> (HashDef, HashDef) {
+    pub(super) fn get(&self) -> (HashDef, HashDef) {
         match self {
             ImportDef::LoadLibraryA { .. } => (HashDef::KernelBase, HashDef::LoadLibraryA),
             ImportDef::RtlAddVectoredExceptionHandler { .. } => {
@@ -276,7 +283,7 @@ enum EmissionTask {
     Compound(usize),
 }
 
-pub type Handler = Box<dyn FnOnce(&mut Runtime)>;
+type Handler = Box<dyn FnOnce(&mut Runtime)>;
 
 struct DispatchCase {
     label: CodeLabel,
@@ -461,11 +468,11 @@ impl Runtime {
         }
     }
 
-    pub fn handle(&mut self, code: VMCode) {
+    pub(super) fn handle(&mut self, code: VMCode) {
         self.handlers.insert(code);
     }
 
-    pub fn compound(&mut self, operations: Vec<VMCode>) -> usize {
+    pub(super) fn compound(&mut self, operations: Vec<VMCode>) -> usize {
         if let Some(index) = self
             .compounds
             .iter()
@@ -481,11 +488,11 @@ impl Runtime {
         index
     }
 
-    pub fn compiled(&self) -> bool {
+    pub(super) fn compiled(&self) -> bool {
         self.compiled
     }
 
-    pub fn variant(&mut self, operations: Vec<VMCode>) -> usize {
+    pub(super) fn variant(&mut self, operations: Vec<VMCode>) -> usize {
         if self.compiled {
             panic!("compound registration after compilation");
         }
@@ -563,7 +570,7 @@ impl Runtime {
         hash
     }
 
-    pub fn define_data_byte(&mut self, def: DataDef, data: u8) {
+    fn define_data_byte(&mut self, def: DataDef, data: u8) {
         self.define_data_bytes(def, &[data]);
     }
 
@@ -601,7 +608,7 @@ impl Runtime {
             .or_insert(hash.to_le_bytes().to_vec());
     }
 
-    pub fn resolve(&mut self, def: ImportDef) {
+    pub(super) fn resolve(&mut self, def: ImportDef) {
         // mov rcx, ...
         self.asm.mov(rcx, self.mapper.index(def) as u64).unwrap();
         // call ...
@@ -610,7 +617,7 @@ impl Runtime {
             .unwrap();
     }
 
-    pub fn switch<I: Into<usize>>(
+    pub(super) fn switch<I: Into<usize>>(
         &mut self,
         key: AsmRegister64,
         epilogue: CodeLabel,
@@ -635,7 +642,7 @@ impl Runtime {
         self.dispatch(key, cases);
     }
 
-    pub fn jumps<I: Into<usize>>(&mut self, key: AsmRegister64, cases: Vec<(I, CodeLabel)>) {
+    pub(super) fn jumps<I: Into<usize>>(&mut self, key: AsmRegister64, cases: Vec<(I, CodeLabel)>) {
         self.dispatch(
             key,
             cases
@@ -645,7 +652,7 @@ impl Runtime {
         );
     }
 
-    pub fn calls<I: Into<usize>>(&mut self, key: AsmRegister64, cases: Vec<(I, CodeLabel)>) {
+    pub(super) fn calls<I: Into<usize>>(&mut self, key: AsmRegister64, cases: Vec<(I, CodeLabel)>) {
         let mut fallback = self.asm.create_label();
 
         self.asm.lea(r10, ptr(fallback)).unwrap();
@@ -821,6 +828,10 @@ impl Runtime {
                 vm::handlers::store_memory::build,
             ),
             (FnDef::VmHandlerLoadVector, vm::handlers::load_vector::build),
+            (
+                FnDef::VmHandlerLoadVectorImmediate,
+                vm::handlers::load_vector_immediate::build,
+            ),
             (FnDef::VmHandlerStoreMerge, vm::handlers::store_merge::build),
             (
                 FnDef::VmHandlerStoreExtend,
@@ -882,6 +893,10 @@ impl Runtime {
                 FnDef::VmHandlerPackedByteEqual,
                 vm::handlers::packed_byte_equal::build,
             ),
+            (FnDef::VmHandlerShuffle, vm::handlers::shuffle::build),
+            (FnDef::VmHandlerUnpack, vm::handlers::unpack::build),
+            (FnDef::VmHandlerPack, vm::handlers::pack::build),
+            (FnDef::VmHandlerInsert, vm::handlers::insert::build),
             (FnDef::VmHandlerVectorAnd, vm::handlers::vector_and::build),
             (
                 FnDef::VmHandlerVectorAndNot,

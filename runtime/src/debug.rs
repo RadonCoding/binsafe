@@ -111,7 +111,7 @@ fn write_register(rt: &mut Runtime, value_offset: usize, string_offset: usize) {
     rt.asm.call(rt.function_labels[&FnDef::Format]).unwrap();
 }
 
-pub fn print(rt: &mut Runtime, message: &str, register: Option<AsmRegister64>) {
+fn print(rt: &mut Runtime, message: &str, register: Option<AsmRegister64>) {
     const NEWLINE: &str = "\n";
 
     preserve(rt);
@@ -182,7 +182,7 @@ pub fn print(rt: &mut Runtime, message: &str, register: Option<AsmRegister64>) {
     restore(rt);
 }
 
-pub fn print_thread_message(
+pub(super) fn print_thread_message(
     rt: &mut Runtime,
     message: &str,
     variable: Option<AsmRegister64>,
@@ -361,7 +361,7 @@ fn load(rt: &mut Runtime, dst: AsmRegister64) {
     rt.asm.mov(ptr(0x1480 + r10 * 8).gs(), r11).unwrap();
 }
 
-pub fn start_profiling(rt: &mut Runtime) {
+fn start_profiling(rt: &mut Runtime) {
     rt.asm.pushfq().unwrap();
     rt.asm.push(rdx).unwrap();
     rt.asm.push(rax).unwrap();
@@ -381,7 +381,7 @@ pub fn start_profiling(rt: &mut Runtime) {
     rt.asm.popfq().unwrap();
 }
 
-pub fn stop_profiling(rt: &mut Runtime, def: FnDef, message: &str) {
+fn stop_profiling(rt: &mut Runtime, def: FnDef, message: &str) {
     rt.asm.pushfq().unwrap();
     rt.asm.push(rdx).unwrap();
     rt.asm.push(rax).unwrap();

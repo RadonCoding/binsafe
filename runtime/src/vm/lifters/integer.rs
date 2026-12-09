@@ -7,7 +7,7 @@ use crate::vm::encoders::{
 };
 use iced_x86::{Instruction, Mnemonic, OpKind};
 
-pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
+pub(crate) fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     let mut operations = Vec::<Box<dyn Encode>>::new();
 
     let width = match instruction.mnemonic() {

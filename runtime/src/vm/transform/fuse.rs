@@ -10,7 +10,7 @@ use crate::vm::transform::{descend, Phase, Transform};
 
 const VARIANTS: usize = 4;
 
-pub struct Fuse;
+pub(crate) struct Fuse;
 
 impl Transform for Fuse {
     fn phase(&self) -> Phase {

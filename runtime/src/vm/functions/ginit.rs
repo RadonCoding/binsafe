@@ -2,7 +2,7 @@ use iced_x86::code_asm::{eax, ptr, qword_ptr, r13, r8, r9, rax, rcx, rdx, rsp};
 
 use crate::runtime::{DataDef, FnDef, ImportDef, Runtime};
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     let mut spin = rt.asm.create_label();
 
     // push r13

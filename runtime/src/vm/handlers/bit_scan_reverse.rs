@@ -18,13 +18,13 @@ pub fn operation() -> Program {
 
                 b.flags_always(vec![(
                     Flag::Zero,
-                    b.equal(b.input(1, width), b.constant(0, width), width),
+                    b.equal(b.input(1, width), b.constant(0), width),
                 )]);
             },
         );
     })
 }
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     semantic::compiler::compile(rt, &operation());
 }

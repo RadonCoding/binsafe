@@ -8,7 +8,7 @@ use crate::vm::encoders::{
 };
 use crate::vm::lifters::{is_immediate, operation_immediate, operation_width};
 
-pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
+pub(crate) fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     let mut operations = Vec::<Box<dyn Encode>>::new();
 
     let destination_width = operation_width(instruction, 0);

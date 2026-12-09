@@ -20,7 +20,7 @@ pub fn operation() -> Program {
 
                 let input = b.input(0, width);
 
-                let zero = b.equal(sum, b.constant(0, width), width);
+                let zero = b.equal(sum, b.constant(0), width);
                 let sign = b.bit_set(sum, b.sign_bit(width), width);
                 let carried = b.less_than(sum, input, width);
                 let overflow = b.bit_set(
@@ -35,7 +35,7 @@ pub fn operation() -> Program {
                 let parity = b.parity(sum, width);
                 let auxiliary = b.bit_set(
                     b.bit_xor(b.bit_xor(input, previous, width), sum, width),
-                    b.constant(4, width),
+                    b.constant(4),
                     width,
                 );
 
@@ -54,6 +54,6 @@ pub fn operation() -> Program {
     })
 }
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     semantic::compiler::compile(rt, &operation());
 }

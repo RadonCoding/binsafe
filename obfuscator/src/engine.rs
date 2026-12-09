@@ -91,20 +91,16 @@ impl<'a> Engine<'a> {
         self.protections.push(Box::<T>::default());
     }
 
-    pub fn attach(&mut self, protection: impl Protection + 'static) {
+    pub(super) fn attach(&mut self, protection: impl Protection + 'static) {
         self.protections.push(Box::new(protection));
     }
 
-    pub fn junk(&mut self, offset: usize, size: usize) {
+    fn junk(&mut self, offset: usize, size: usize) {
         let bytes = (0..size).map(|_| rand::random()).collect::<Vec<u8>>();
         self.pe.write(offset, &bytes).unwrap();
     }
 
-    pub fn nop(&mut self, offset: usize, size: usize) {
-        self.pe.write(offset, &vec![0x90; size]).unwrap();
-    }
-
-    pub fn replace(&mut self, index: usize, data: &[u8]) {
+    pub(super) fn replace(&mut self, index: usize, data: &[u8]) {
         let (offset, size, rva) = {
             let block = &self.blocks[index];
             assert!(data.len() <= block.size);
@@ -499,7 +495,7 @@ impl<'a> Engine<'a> {
         Vec::new()
     }
 
-    pub fn get_end_of_sections(&self) -> u32 {
+    fn get_end_of_sections(&self) -> u32 {
         let sections = self.pe.get_section_table().unwrap();
         let end = match sections.last() {
             Some(section) => section.virtual_address.0 + section.virtual_size,
@@ -514,14 +510,14 @@ impl<'a> Engine<'a> {
         self.pe.align_to_section(RVA(end)).unwrap().0
     }
 
-    pub fn get_section_name(section: &ImageSectionHeader) -> String {
+    fn get_section_name(section: &ImageSectionHeader) -> String {
         let bytes = section.name.iter().map(|c| c.0).collect::<Vec<u8>>();
         String::from_utf8_lossy(&bytes)
             .trim_end_matches('\0')
             .to_string()
     }
 
-    pub fn create_section(
+    pub(super) fn create_section(
         &mut self,
         name: Option<&str>,
         content: &[u8],

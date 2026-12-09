@@ -18,9 +18,9 @@ use crate::{
 pub use crate::vm::handlers::semantic::Value;
 
 #[derive(Clone, Copy)]
-pub struct Variable(usize);
+pub(crate) struct Variable(usize);
 
-pub struct Builder {
+pub(crate) struct Builder {
     nodes: RefCell<Vec<Node>>,
     statements: RefCell<Vec<Statement>>,
     locals: Cell<usize>,
@@ -41,7 +41,7 @@ pub struct Dispatch<'a> {
     arms: Vec<(Vec<u64>, Vec<Statement>)>,
 }
 
-pub fn build(program: impl FnOnce(&Builder)) -> Program {
+pub(crate) fn build(program: impl FnOnce(&Builder)) -> Program {
     let builder = Builder {
         nodes: RefCell::new(Vec::new()),
         statements: RefCell::new(Vec::new()),
@@ -110,13 +110,13 @@ impl Builder {
         self.locals.set(0);
     }
 
-    pub fn bind(&self, value: Value) -> Value {
+    pub(crate) fn bind(&self, value: Value) -> Value {
         let local = self.local();
         self.emit(Statement::Assign(local, value));
         self.define(Node::Local(local))[0]
     }
 
-    pub fn widths(&self, widths: &'static [VMWidth], body: impl Fn(VMWidth)) {
+    pub(crate) fn widths(&self, widths: &'static [VMWidth], mut body: impl FnMut(VMWidth)) {
         self.widths.set(widths);
 
         for &width in widths {
@@ -125,53 +125,53 @@ impl Builder {
         }
     }
 
-    pub fn flags_always(&self, values: Vec<(Flag, Value)>) {
+    pub(crate) fn flags_always(&self, values: Vec<(Flag, Value)>) {
         *self.flags.borrow_mut() = Flags::Always(values);
     }
 
-    pub fn flags_when(&self, condition: Value, values: Vec<(Flag, Value)>) {
+    pub(crate) fn flags_when(&self, condition: Value, values: Vec<(Flag, Value)>) {
         *self.flags.borrow_mut() = Flags::When(condition, values);
     }
 
-    pub fn read(&self, width: VMWidth) -> Value {
+    pub(crate) fn read(&self, width: VMWidth) -> Value {
         let local = self.local();
         self.emit(Statement::Read(local, width));
         self.define(Node::Local(local))[0]
     }
 
-    pub fn segment(&self) -> Value {
+    pub(crate) fn segment(&self) -> Value {
         self.define(Node::Segment)[0]
     }
 
-    pub fn input(&self, index: usize, width: VMWidth) -> Value {
+    pub(crate) fn input(&self, index: usize, width: VMWidth) -> Value {
         self.define(Node::Input(index, width))[0]
     }
 
-    pub fn outputs(&self, values: Vec<Value>, width: VMWidth) {
+    pub(crate) fn outputs(&self, values: Vec<Value>, width: VMWidth) {
         *self.outputs.borrow_mut() = Some(values.into_iter().map(|value| (value, width)).collect());
     }
 
-    pub fn constant(&self, value: u64, width: VMWidth) -> Value {
-        self.define(Node::Immediate(value, width))[0]
+    pub(crate) fn constant(&self, value: u64) -> Value {
+        self.define(Node::Immediate(value))[0]
     }
 
     pub fn flag(&self, flag: Flag) -> Value {
         self.define(Node::Flag(flag))[0]
     }
 
-    pub fn sign_bit(&self, width: VMWidth) -> Value {
+    pub(crate) fn sign_bit(&self, width: VMWidth) -> Value {
         self.define(Node::SignBit(width))[0]
     }
 
-    pub fn bit_size(&self, width: VMWidth) -> Value {
+    pub(crate) fn bit_size(&self, width: VMWidth) -> Value {
         self.define(Node::BitSize(width))[0]
     }
 
-    pub fn byte_mask(&self, index: usize, width: VMWidth) -> Value {
+    pub(crate) fn byte_mask(&self, index: usize, width: VMWidth) -> Value {
         self.define(Node::ByteMask(index, width))[0]
     }
 
-    pub fn memory(&self, address: Value, width: VMWidth) -> Value {
+    pub(crate) fn memory(&self, address: Value, width: VMWidth) -> Value {
         self.define(Node::Memory(address, width))[0]
     }
 
@@ -183,69 +183,75 @@ impl Builder {
         self.define(Node::Binary(Binary::Sub, first, second, width))[0]
     }
 
-    pub fn mul(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn mul(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.define(Node::Binary(Binary::Mul, first, second, width))[0]
     }
 
-    pub fn mul_wide(&self, first: Value, second: Value, width: VMWidth) -> (Value, Value) {
+    pub(crate) fn mul_wide(&self, first: Value, second: Value, width: VMWidth) -> (Value, Value) {
         let results = self.define(Node::WideMul(first, second, width));
         (results[0], results[1])
     }
 
-    pub fn div(&self, first: Value, second: Value, third: Value, width: VMWidth) -> (Value, Value) {
+    pub(crate) fn div(
+        &self,
+        first: Value,
+        second: Value,
+        third: Value,
+        width: VMWidth,
+    ) -> (Value, Value) {
         let results = self.define(Node::Div(first, second, third, width));
         (results[0], results[1])
     }
 
-    pub fn bit_and(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn bit_and(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.define(Node::Binary(Binary::And, first, second, width))[0]
     }
 
-    pub fn bit_or(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn bit_or(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.define(Node::Binary(Binary::Or, first, second, width))[0]
     }
 
-    pub fn bit_xor(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn bit_xor(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.define(Node::Binary(Binary::Xor, first, second, width))[0]
     }
 
-    pub fn bit_not(&self, value: Value, width: VMWidth) -> Value {
+    pub(crate) fn bit_not(&self, value: Value, width: VMWidth) -> Value {
         self.define(Node::Unary(Unary::Not, value, width))[0]
     }
 
-    pub fn bit_shl(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn bit_shl(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.define(Node::Shift(Shift::Shl, first, second, width))[0]
     }
 
-    pub fn bit_shr(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn bit_shr(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.define(Node::Shift(Shift::Shr, first, second, width))[0]
     }
 
-    pub fn bit_sar(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn bit_sar(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.define(Node::Shift(Shift::Sar, first, second, width))[0]
     }
 
-    pub fn bit_rol(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn bit_rol(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.define(Node::Shift(Shift::Rol, first, second, width))[0]
     }
 
-    pub fn bit_ror(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn bit_ror(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.define(Node::Shift(Shift::Ror, first, second, width))[0]
     }
 
-    pub fn bsr(&self, destination: Value, source: Value, width: VMWidth) -> Value {
+    pub(crate) fn bsr(&self, destination: Value, source: Value, width: VMWidth) -> Value {
         self.define(Node::Bsr(destination, source, width))[0]
     }
 
-    pub fn tzcnt(&self, value: Value, width: VMWidth) -> Value {
+    pub(crate) fn tzcnt(&self, value: Value, width: VMWidth) -> Value {
         self.define(Node::Unary(Unary::Tzcnt, value, width))[0]
     }
 
-    pub fn extend(&self, value: Value, width: VMWidth) -> Value {
+    fn extend(&self, value: Value, width: VMWidth) -> Value {
         self.define(Node::Extend(value, width))[0]
     }
 
-    pub fn parity(&self, value: Value, width: VMWidth) -> Value {
+    pub(crate) fn parity(&self, value: Value, width: VMWidth) -> Value {
         self.define(Node::Unary(Unary::Parity, value, width))[0]
     }
 
@@ -260,63 +266,59 @@ impl Builder {
         self.extend(decrypted, width)
     }
 
-    pub fn equal(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn equal(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.define(Node::Compare(Compare::Equal, first, second, width))[0]
     }
 
-    pub fn less_than(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn less_than(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.define(Node::Compare(Compare::LessThan, first, second, width))[0]
     }
 
-    pub fn greater_than(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn greater_than(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.define(Node::Compare(Compare::GreaterThan, first, second, width))[0]
     }
 
-    pub fn bit_set(&self, value: Value, index: Value, width: VMWidth) -> Value {
+    pub(crate) fn bit_set(&self, value: Value, index: Value, width: VMWidth) -> Value {
         self.define(Node::Compare(Compare::BitSet, value, index, width))[0]
     }
 
-    pub fn unequal(&self, first: Value, second: Value, width: VMWidth) -> Value {
-        self.define(Node::Binary(Binary::Xor, first, second, width))[0]
-    }
-
-    pub fn variable(&self) -> Variable {
+    pub(crate) fn variable(&self) -> Variable {
         Variable(self.local())
     }
 
-    pub fn set(&self, variable: Variable, value: Value) {
+    pub(crate) fn set(&self, variable: Variable, value: Value) {
         self.emit(Statement::Assign(variable.0, value));
     }
 
-    pub fn get(&self, variable: Variable) -> Value {
+    pub(crate) fn get(&self, variable: Variable) -> Value {
         self.define(Node::Local(variable.0))[0]
     }
 
-    pub fn vector_and(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn vector_and(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.bit_and(first, second, width)
     }
 
-    pub fn vector_or(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn vector_or(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.bit_or(first, second, width)
     }
 
-    pub fn vector_xor(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn vector_xor(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.bit_xor(first, second, width)
     }
 
-    pub fn vector_and_not(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn vector_and_not(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.define(Node::Binary(Binary::AndNot, first, second, width))[0]
     }
 
-    pub fn vector_add(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn vector_add(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.add(first, second, width)
     }
 
-    pub fn vector_sub(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn vector_sub(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.sub(first, second, width)
     }
 
-    pub fn packed_byte_equal(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn packed_byte_equal(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.define(Node::Compare(
             Compare::PackedByteEqual,
             first,
@@ -325,41 +327,66 @@ impl Builder {
         ))[0]
     }
 
-    pub fn vector_mul(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn vector_mul(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.mul(first, second, width)
     }
 
-    pub fn vector_div(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn vector_div(&self, first: Value, second: Value, width: VMWidth) -> Value {
         self.define(Node::Binary(Binary::Div, first, second, width))[0]
     }
 
-    pub fn packed_byte_mask(&self, value: Value, width: VMWidth) -> Value {
+    pub(crate) fn packed_byte_mask(&self, value: Value, width: VMWidth) -> Value {
         self.define(Node::PackedByteMask(value, width))[0]
     }
 
-    pub fn load_vector(&self, width: VMWidth) -> Value {
+    pub(crate) fn shuffle(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Shuffle(first, second, width))[0]
+    }
+
+    pub(crate) fn unpack(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Unpack(first, second, width))[0]
+    }
+
+    pub(crate) fn pack(&self, first: Value, second: Value, width: VMWidth) -> Value {
+        self.define(Node::Pack(first, second, width))[0]
+    }
+
+    pub(crate) fn compose(&self, values: Vec<Value>, width: VMWidth) -> Value {
+        self.define(Node::Compose(values, width))[0]
+    }
+
+    pub(crate) fn insert(&self, vector: Value, scalar: Value, width: VMWidth) -> Value {
+        self.define(Node::Insert(vector, scalar, width))[0]
+    }
+
+    pub(crate) fn load_vector(&self, width: VMWidth) -> Value {
         self.define(Node::LoadVector(width))[0]
     }
 
-    pub fn store_merge(&self, value: Value, width: VMWidth) {
+    pub(crate) fn store_merge(&self, value: Value, width: VMWidth) {
         self.emit(Statement::StoreMerge(value, width));
     }
 
-    pub fn store_extend(&self, value: Value, width: VMWidth) {
+    pub(crate) fn store_extend(&self, value: Value, width: VMWidth) {
         self.emit(Statement::StoreExtend(value, width));
     }
 
-    pub fn exchange(&self, first: Value, second: Value, width: VMWidth) -> Value {
+    pub(crate) fn exchange(&self, first: Value, second: Value, width: VMWidth) -> Value {
         let value = self.define(Node::Exchange(first, second, width))[0];
         self.bind(value)
     }
 
-    pub fn exchange_add(&self, first: Value, second: Value, width: VMWidth) -> (Value, Value) {
+    pub(crate) fn exchange_add(
+        &self,
+        first: Value,
+        second: Value,
+        width: VMWidth,
+    ) -> (Value, Value) {
         let results = self.define(Node::ExchangeAdd(first, second, width));
         (results[0], results[1])
     }
 
-    pub fn compare_exchange(
+    pub(crate) fn compare_exchange(
         &self,
         first: Value,
         second: Value,
@@ -370,39 +397,44 @@ impl Builder {
         self.bind(value)
     }
 
-    pub fn drop(&self, value: Value) {
+    pub(crate) fn drop(&self, value: Value) {
         self.emit(Statement::Drop(value));
     }
 
-    pub fn read_register(&self, source: Value, width: VMWidth) -> Value {
+    pub(crate) fn read_register(&self, source: Value, width: VMWidth) -> Value {
         self.define(Node::Register(source, width))[0]
     }
 
-    pub fn write_register(&self, destination: Value, value: Value, width: VMWidth) {
+    pub(crate) fn write_register(&self, destination: Value, value: Value, width: VMWidth) {
         self.emit(Statement::WriteRegister(destination, value, width));
     }
 
-    pub fn write_memory(&self, address: Value, value: Value, width: VMWidth) {
+    pub(crate) fn write_memory(&self, address: Value, value: Value, width: VMWidth) {
         self.emit(Statement::WriteMemory(address, value, width));
     }
 
-    pub fn register(&self, mapper: &mut Mapper, register: VMRegister, width: VMWidth) -> Value {
-        let index = self.constant(mapper.index(register) as u64, VMWidth::Lower64);
+    pub(crate) fn register(
+        &self,
+        mapper: &mut Mapper,
+        register: VMRegister,
+        width: VMWidth,
+    ) -> Value {
+        let index = self.constant(mapper.index(register) as u64);
         self.read_register(index, width)
     }
 
-    pub fn push(&self, mapper: &mut Mapper, value: Value) {
+    pub(crate) fn push(&self, mapper: &mut Mapper, value: Value) {
         let stack = self.register(mapper, VMRegister::Rsp, VMWidth::Lower64);
-        let width = self.constant(8, VMWidth::Lower64);
+        let width = self.constant(8);
         let decremented = self.sub(stack, width, VMWidth::Lower64);
-        let destination = self.constant(mapper.index(VMRegister::Rsp) as u64, VMWidth::Lower64);
+        let destination = self.constant(mapper.index(VMRegister::Rsp) as u64);
         self.write_register(destination, decremented, VMWidth::Lower64);
 
         let stack = self.register(mapper, VMRegister::Rsp, VMWidth::Lower64);
         self.write_memory(stack, value, VMWidth::Lower64);
     }
 
-    pub fn advance(&self, value: Value) {
+    pub(crate) fn advance(&self, value: Value) {
         self.emit(Statement::Advance(value));
     }
 
@@ -420,7 +452,7 @@ impl Builder {
         self.define(Node::Reciprocal(value, width))[0]
     }
 
-    pub fn select(&self, selector: Value, build: impl FnOnce(&mut Select)) -> Value {
+    pub(crate) fn select(&self, selector: Value, build: impl FnOnce(&mut Select)) -> Value {
         let result = self.local();
 
         let arms = {
@@ -437,7 +469,7 @@ impl Builder {
         self.define(Node::Local(result))[0]
     }
 
-    pub fn dispatch(&self, selector: Value, build: impl FnOnce(&mut Dispatch)) {
+    pub(crate) fn dispatch(&self, selector: Value, build: impl FnOnce(&mut Dispatch)) {
         let arms = {
             let mut dispatch = Dispatch {
                 builder: self,
@@ -450,15 +482,11 @@ impl Builder {
         self.emit(Statement::Select(selector, arms));
     }
 
-    pub fn jumps(&self, selector: Value, targets: Vec<CodeLabel>) {
-        self.emit(Statement::Jumps(selector, targets));
-    }
-
-    pub fn calls(&self, selector: Value, targets: Vec<CodeLabel>) {
+    pub(crate) fn calls(&self, selector: Value, targets: Vec<CodeLabel>) {
         self.emit(Statement::Calls(selector, targets));
     }
 
-    pub fn when(&self, condition: Value, body: impl FnOnce(&Self)) {
+    pub(crate) fn when(&self, condition: Value, body: impl FnOnce(&Self)) {
         let body = self.block(body);
         self.emit(Statement::When(condition, body));
     }
@@ -472,7 +500,7 @@ impl Builder {
 }
 
 impl Select<'_> {
-    pub fn on(&mut self, keys: Vec<u64>, body: impl FnOnce(&Builder) -> Value) {
+    pub(crate) fn on(&mut self, keys: Vec<u64>, body: impl FnOnce(&Builder) -> Value) {
         let result = self.result;
         let statements = self.builder.block(|builder| {
             let value = body(builder);
@@ -483,7 +511,7 @@ impl Select<'_> {
 }
 
 impl Dispatch<'_> {
-    pub fn on(&mut self, keys: Vec<u64>, body: impl FnOnce(&Builder)) {
+    pub(crate) fn on(&mut self, keys: Vec<u64>, body: impl FnOnce(&Builder)) {
         let statements = self.builder.block(body);
         self.arms.push((keys, statements));
     }

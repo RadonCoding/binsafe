@@ -14,7 +14,7 @@ use crate::vm::encoders::Encode;
 use crate::vm::transform::{atomize, Phase, Transform};
 
 /// Shuffles the physical order of atoms by chaining them in execution order through signed-offset [`Jcc`]s.
-pub struct Scramble;
+pub(crate) struct Scramble;
 
 impl Transform for Scramble {
     fn phase(&self) -> Phase {

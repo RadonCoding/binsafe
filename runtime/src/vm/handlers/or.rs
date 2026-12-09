@@ -20,9 +20,9 @@ pub fn operation() -> Program {
 
                 b.outputs(vec![output], width);
 
-                let cleared = b.constant(0, width);
+                let cleared = b.constant(0);
                 let sign = b.bit_set(output, b.sign_bit(width), width);
-                let zero = b.equal(output, b.constant(0, width), width);
+                let zero = b.equal(output, b.constant(0), width);
                 let parity = b.parity(output, width);
 
                 b.flags_always(vec![
@@ -37,6 +37,6 @@ pub fn operation() -> Program {
     })
 }
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     semantic::compiler::compile(rt, &operation());
 }

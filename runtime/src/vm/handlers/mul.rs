@@ -24,7 +24,7 @@ pub fn operation() -> Program {
 
                 b.outputs(vec![high, low], width);
 
-                let overflowed = b.greater_than(high, b.constant(0, width), width);
+                let overflowed = b.greater_than(high, b.constant(0), width);
 
                 b.flags_always(vec![
                     (Flag::Carry, overflowed),
@@ -35,6 +35,6 @@ pub fn operation() -> Program {
     })
 }
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     semantic::compiler::compile(rt, &operation());
 }

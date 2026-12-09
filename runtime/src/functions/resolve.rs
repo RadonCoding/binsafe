@@ -8,7 +8,7 @@ use iced_x86::code_asm::{
 };
 
 // void* (unsigned long)
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     let mut resolve_module = rt.asm.create_label();
     let mut resolve_module_loop = rt.asm.create_label();
 

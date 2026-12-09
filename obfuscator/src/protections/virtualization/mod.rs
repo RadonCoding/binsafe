@@ -356,6 +356,7 @@ impl Protection for Virtualization {
             .rt
             .define_data_dword(DataDef::VmAttestationService, 0);
 
+        // Throwaway compilation of the attestation to initialize compounds:
         compile_attestation(engine, 0);
     }
 

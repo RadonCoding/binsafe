@@ -3,7 +3,7 @@ use iced_x86::{Instruction, Mnemonic};
 use crate::vm::bytecode::{VMRegister, VMWidth};
 use crate::vm::encoders::{load_register::LoadRegister, store_register::StoreRegister, Encode};
 
-pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
+pub(crate) fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     let (source, destination) = match instruction.mnemonic() {
         Mnemonic::Cbw => (VMWidth::Lower8, VMWidth::Lower16),
         Mnemonic::Cwde => (VMWidth::Lower16, VMWidth::Lower32),

@@ -1,7 +1,7 @@
 use iced_x86::Register;
 
 /// Computes the multiplicative inverse of odd `x` modulo 2^64.
-pub fn inverse(x: u64) -> u64 {
+pub(super) fn inverse(x: u64) -> u64 {
     let mut inverse = x;
 
     for _ in 0..5 {

@@ -2,7 +2,7 @@ use iced_x86::code_asm::{ptr, r12, r12d, rax, rcx, rdx, rsp};
 
 use crate::runtime::{DataDef, FnDef, Runtime};
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     // sub rsp, 0x28
     rt.asm.sub(rsp, 0x28).unwrap();
     // call ...

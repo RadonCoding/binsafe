@@ -10,14 +10,14 @@ pub mod compiler;
 mod obfuscation;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Unary {
+pub(crate) enum Unary {
     Not,
     Parity,
     Tzcnt,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Binary {
+pub(crate) enum Binary {
     Add,
     Sub,
     Mul,
@@ -29,7 +29,7 @@ pub enum Binary {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Shift {
+pub(crate) enum Shift {
     Shl,
     Shr,
     Sar,
@@ -38,7 +38,7 @@ pub enum Shift {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Compare {
+pub(crate) enum Compare {
     Equal,
     LessThan,
     GreaterThan,
@@ -48,14 +48,14 @@ pub enum Compare {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Value {
-    pub node: usize,
-    pub output: usize,
+    node: usize,
+    output: usize,
 }
 
 #[derive(Debug, Clone)]
-pub enum Node {
+pub(crate) enum Node {
     Input(usize, VMWidth),
-    Immediate(u64, VMWidth),
+    Immediate(u64),
     Register(Value, VMWidth),
     Local(usize),
     Flag(Flag),
@@ -79,11 +79,16 @@ pub enum Node {
     CompareExchange(Value, Value, Value, VMWidth),
     LoadVector(VMWidth),
     PackedByteMask(Value, VMWidth),
+    Shuffle(Value, Value, VMWidth),
+    Unpack(Value, Value, VMWidth),
+    Pack(Value, Value, VMWidth),
+    Compose(Vec<Value>, VMWidth),
+    Insert(Value, Value, VMWidth),
     Reciprocal(Value, VMWidth),
 }
 
 #[derive(Debug, Clone)]
-pub enum Statement {
+enum Statement {
     WriteRegister(Value, Value, VMWidth),
     WriteMemory(Value, Value, VMWidth),
     StoreMerge(Value, VMWidth),
@@ -95,29 +100,28 @@ pub enum Statement {
     Loop(usize, Vec<Statement>),
     Select(Value, Vec<(Vec<u64>, Vec<Statement>)>),
     When(Value, Vec<Statement>),
-    Jumps(Value, Vec<CodeLabel>),
     Calls(Value, Vec<CodeLabel>),
 }
 
 #[derive(Debug, Clone)]
-pub enum Flags {
+enum Flags {
     Never,
     Always(Vec<(Flag, Value)>),
     When(Value, Vec<(Flag, Value)>),
 }
 
 #[derive(Debug)]
-pub struct Operation {
-    pub nodes: Vec<Node>,
-    pub statements: Vec<Statement>,
-    pub flags: Flags,
-    pub outputs: Option<Vec<(Value, VMWidth)>>,
+struct Operation {
+    nodes: Vec<Node>,
+    statements: Vec<Statement>,
+    flags: Flags,
+    outputs: Option<Vec<(Value, VMWidth)>>,
 }
 
 #[derive(Debug)]
 pub struct Program {
-    pub widths: &'static [VMWidth],
-    pub variants: Vec<Operation>,
+    widths: &'static [VMWidth],
+    variants: Vec<Operation>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -170,11 +174,16 @@ impl Node {
             | &Node::WideMul(first, second, _)
             | &Node::Cpuid(first, second)
             | &Node::Exchange(first, second, _)
-            | &Node::ExchangeAdd(first, second, _) => vec![first, second],
+            | &Node::ExchangeAdd(first, second, _)
+            | &Node::Shuffle(first, second, _)
+            | &Node::Unpack(first, second, _)
+            | &Node::Pack(first, second, _)
+            | &Node::Insert(first, second, _) => vec![first, second],
             &Node::Div(first, second, third, _)
             | &Node::CompareExchange(first, second, third, _) => {
                 vec![first, second, third]
             }
+            Node::Compose(values, _) => values.clone(),
         }
     }
 }
@@ -334,7 +343,6 @@ impl Statement {
             | &Statement::Drop(value) => vec![value],
             &Statement::Select(selector, _)
             | &Statement::When(selector, _)
-            | &Statement::Jumps(selector, _)
             | &Statement::Calls(selector, _) => vec![selector],
             Statement::Loop(..) | Statement::Read(..) => vec![],
         }

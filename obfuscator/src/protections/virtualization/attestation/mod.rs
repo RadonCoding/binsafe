@@ -14,7 +14,7 @@ mod debug_registers;
 // Masks the timestamp down to a ~1s tick on a 3.5 GHz CPU
 const TICK: u64 = 0x20;
 
-pub fn service(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>> {
+pub(super) fn service(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>> {
     forever(engine, |engine| {
         let mut instructions = Vec::<Box<dyn Encode>>::new();
 
@@ -33,7 +33,7 @@ pub fn service(engine: &mut Engine, expected: &mut u64) -> Vec<Box<dyn Encode>> 
     })
 }
 
-pub fn attest(engine: &mut Engine, secret: u64, expected: u64) -> Vec<Box<dyn Encode>> {
+pub(super) fn attest(engine: &mut Engine, secret: u64, expected: u64) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
 
     let correction = expected ^ secret;
@@ -53,7 +53,7 @@ pub fn attest(engine: &mut Engine, secret: u64, expected: u64) -> Vec<Box<dyn En
     instructions
 }
 
-pub fn derive(engine: &mut Engine, secret: u64, expected: u64) -> Vec<Box<dyn Encode>> {
+pub(super) fn derive(engine: &mut Engine, secret: u64, expected: u64) -> Vec<Box<dyn Encode>> {
     let mut instructions = Vec::<Box<dyn Encode>>::new();
 
     instructions.extend(unlock(engine));
@@ -89,7 +89,7 @@ fn delay(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
         (-10000i64) as u64,
     ));
     // NtDelayExecution
-    instructions.extend(invoke(engine, VMRegister::Rax));
+    instructions.extend(invoke(engine, Some(VMRegister::Rax)));
 
     instructions.extend(release(0x30));
 
@@ -364,8 +364,7 @@ fn hash(engine: &mut Engine) -> Vec<Box<dyn Encode>> {
         },
     ));
 
-    instructions.extend(load_register(VMRegister::R10));
-    instructions.extend(store_register(VMRegister::Vp1));
+    instructions.extend(move_register(VMRegister::Vp1, VMRegister::R10));
 
     instructions
 }
@@ -412,7 +411,7 @@ fn accumulate(
     instructions
 }
 
-pub fn accumulate_immediate(
+fn accumulate_immediate(
     engine: &mut Engine,
     accumulator: VMRegister,
     source: Option<VMRegister>,
@@ -426,7 +425,7 @@ pub fn accumulate_immediate(
     accumulate(engine, accumulator, source, value, expected)
 }
 
-pub fn accumulate_memory(
+fn accumulate_memory(
     engine: &mut Engine,
     accumulator: VMRegister,
     base: VMRegister,

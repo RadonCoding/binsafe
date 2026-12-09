@@ -3,52 +3,56 @@ use iced_x86::{Instruction, OpKind};
 use crate::vm::bytecode::{VMMemory, VMVector, VMWidth};
 use crate::vm::encoders::{
     load_address::LoadAddress, load_memory::LoadMemory, load_vector::LoadVector,
-    packed_byte_equal::PackedByteEqual, store_merge::StoreMerge, Encode,
+    packed_byte_equal::PackedByteEqual, Encode,
 };
+use crate::vm::lifters::store;
 
-pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
+pub(crate) fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     let mut operations = Vec::<Box<dyn Encode>>::new();
 
-    let destination_vector = VMVector::from(instruction.op0_register());
+    let destination = VMVector::from(instruction.op0_register());
 
-    match instruction.op1_kind() {
-        OpKind::Register => {
-            let source_register = VMVector::from(instruction.op1_register());
-            operations.push(Box::new(LoadVector {
-                width: VMWidth::Lower128,
-                source: source_register,
-                keys: Default::default(),
-            }));
+    let width = if instruction.op0_register().is_ymm() {
+        VMWidth::Lower256
+    } else {
+        VMWidth::Lower128
+    };
+
+    let (first, second) = if instruction.op_count() == 3 {
+        (1, 2)
+    } else {
+        (0, 1)
+    };
+
+    for &index in &[first, second] {
+        match instruction.op_kind(index) {
+            OpKind::Register => {
+                operations.push(Box::new(LoadVector {
+                    width,
+                    source: VMVector::from(instruction.op_register(index)),
+                    keys: Default::default(),
+                }));
+            }
+            OpKind::Memory => {
+                operations.push(Box::new(LoadAddress {
+                    source: VMMemory::from(instruction),
+                    keys: Default::default(),
+                }));
+                operations.push(Box::new(LoadMemory {
+                    keys: Default::default(),
+                    width,
+                }));
+            }
+            _ => unreachable!(),
         }
-        OpKind::Memory => {
-            operations.push(Box::new(LoadAddress {
-                source: VMMemory::from(instruction),
-                keys: Default::default(),
-            }));
-            operations.push(Box::new(LoadMemory {
-                width: VMWidth::Lower128,
-                keys: Default::default(),
-            }));
-        }
-        _ => unreachable!(),
     }
 
-    operations.push(Box::new(LoadVector {
-        width: VMWidth::Lower128,
-        source: destination_vector,
-        keys: Default::default(),
-    }));
-
     operations.push(Box::new(PackedByteEqual {
-        width: VMWidth::Lower128,
+        width,
         keys: Default::default(),
     }));
 
-    operations.push(Box::new(StoreMerge {
-        width: VMWidth::Lower128,
-        destination: destination_vector,
-        keys: Default::default(),
-    }));
+    store(&mut operations, instruction, destination, width);
 
     Some(operations)
 }

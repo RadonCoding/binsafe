@@ -24,7 +24,7 @@ pub fn operation() -> Program {
                 b.outputs(vec![output], width);
                 let rotated = b.bit_and(
                     amount,
-                    b.bit_or(b.sign_bit(width), b.constant(0x1f, width), width),
+                    b.bit_or(b.sign_bit(width), b.constant(0x1f), width),
                     width,
                 );
 
@@ -35,15 +35,15 @@ pub fn operation() -> Program {
                         b.bit_and(
                             b.bit_shr(
                                 output,
-                                b.sub(b.sign_bit(width), b.constant(1, width), width),
+                                b.sub(b.sign_bit(width), b.constant(1), width),
                                 width,
                             ),
-                            b.constant(1, width),
+                            b.constant(1),
                             width,
                         ),
                         width,
                     ),
-                    b.constant(0, width),
+                    b.constant(0),
                     width,
                 );
 
@@ -56,6 +56,6 @@ pub fn operation() -> Program {
     })
 }
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     semantic::compiler::compile(rt, &operation());
 }

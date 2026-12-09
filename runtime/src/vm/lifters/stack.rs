@@ -8,7 +8,7 @@ use crate::vm::encoders::{
 };
 use crate::vm::lifters::{operation_immediate, operation_width};
 
-pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
+pub(crate) fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     match instruction.mnemonic() {
         Mnemonic::Push => push(instruction),
         Mnemonic::Pop => pop(instruction),

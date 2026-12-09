@@ -4,7 +4,7 @@ use crate::vm::encoders::{Effect, Encode, Keys};
 use std::any::Any;
 
 #[derive(Debug)]
-pub struct BitScanReverse {
+pub(crate) struct BitScanReverse {
     pub width: VMWidth,
     pub keys: Keys,
 }

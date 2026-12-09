@@ -1,9 +1,8 @@
-use std::slice;
-
 use exe::{
-    Buffer, CCharString, ImageDOSHeader, ImageDirectoryEntry, ImageNTHeaders64,
-    ImageOptionalHeader64, ImageSectionHeader, ImportData, ImportDirectory, RelocationDirectory,
-    RelocationValue, SectionCharacteristics, VecPE, PE, RVA,
+    Address, Buffer, CCharString, FileCharacteristics, ImageDOSHeader, ImageDataDirectory,
+    ImageDirectoryEntry, ImageNTHeaders64, ImageOptionalHeader64, ImageSectionHeader,
+    ImageTLSDirectory64, ImportData, ImportDirectory, RelocationDirectory, RelocationValue,
+    SectionCharacteristics, TLSCharacteristics, VecPE, PE, RVA, VA64,
 };
 use logger::info;
 use runtime::{
@@ -13,12 +12,13 @@ use runtime::{
         encoders::{store_memory::StoreMemory, Encode},
     },
 };
+use std::mem::offset_of;
 
-use crate::protections::virtualization::compress::compress;
-use crate::protections::virtualization::language::*;
+use crate::protections::virtualization::{compile, language::*};
 use crate::protections::virtualization::{
-    compile, compile_attestation, compile_programs, write_displacement,
+    compile_attestation, compile_programs, compress::compress,
 };
+use crate::protections::virtualization::{resolve, write_displacement};
 use crate::protections::Protection;
 use crate::{engine::Engine, exceptions::RuntimeFunction};
 
@@ -28,6 +28,10 @@ const MEM_COMMIT: u64 = 0x1000;
 const MEM_RESERVE: u64 = 0x2000;
 
 const COMPRESSION_FORMAT_LZNT1: u64 = 0x0002;
+
+const DLL_PROCESS_ATTACH: u64 = 1;
+
+const RELOCATIONS_SIZE: usize = 16;
 
 const PAGE_NOACCESS: u64 = 0x01;
 const PAGE_READONLY: u64 = 0x02;
@@ -68,8 +72,16 @@ struct Image {
     blob: Vec<u8>,
     sections: Vec<Section>,
     relocations: Vec<u32>,
+    tls: Option<Tls>,
     names: Vec<u8>,
     imports: Vec<Import>,
+}
+
+struct Tls {
+    callbacks: Vec<u32>,
+    template: Vec<u8>,
+    zerofill: u32,
+    index_address: u32,
 }
 
 fn generate_header(sections: &[Section]) -> Vec<u8> {
@@ -149,6 +161,23 @@ impl Image {
 
         relocations.sort_unstable();
 
+        let tls = ImageTLSDirectory64::parse(pe).ok().map(|directory| {
+            let mut callbacks = Vec::new();
+
+            if let Ok(entries) = directory.get_callbacks(pe) {
+                for entry in entries {
+                    callbacks.push(entry.as_rva(pe).unwrap().0);
+                }
+            }
+
+            Tls {
+                callbacks,
+                template: directory.read(pe).unwrap().to_vec(),
+                zerofill: directory.size_of_zero_fill,
+                index_address: directory.address_of_index.as_rva(pe).unwrap().0,
+            }
+        });
+
         let mut names = Vec::new();
         let mut imports = Vec::new();
 
@@ -193,6 +222,7 @@ impl Image {
             blob,
             sections,
             relocations,
+            tls,
             names,
             imports,
         }
@@ -229,9 +259,8 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
     // flProtect -> R9
     instructions.extend(set_register(VMRegister::R9, PAGE_READWRITE));
     // VirtualAlloc
-    instructions.extend(invoke(engine, VMRegister::Rax));
-    instructions.extend(load_register(VMRegister::Rax));
-    instructions.extend(store_register(VMRegister::R13));
+    instructions.extend(invoke(engine, Some(VMRegister::Rax)));
+    instructions.extend(move_register(VMRegister::R13, VMRegister::Rax));
 
     // Copy headers:
     let header = engine
@@ -246,8 +275,7 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
         VMSegment::None,
     ));
     instructions.extend(store_register(VMRegister::Rdx));
-    instructions.extend(load_register(VMRegister::R13));
-    instructions.extend(store_register(VMRegister::R8));
+    instructions.extend(move_register(VMRegister::R8, VMRegister::R13));
     instructions.extend(foreach(
         engine,
         VMRegister::Rax,
@@ -339,7 +367,7 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
             keys: Default::default(),
         }));
         // RtlDecompressBuffer
-        instructions.extend(invoke(engine, VMRegister::Rax));
+        instructions.extend(invoke(engine, Some(VMRegister::Rax)));
     }
 
     // Compute relocation delta:
@@ -390,14 +418,12 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
         ));
         instructions.extend(store_register(VMRegister::Rcx));
         // LoadLibraryA
-        instructions.extend(invoke(engine, VMRegister::Rax));
-        instructions.extend(load_register(VMRegister::Rax));
-        instructions.extend(store_register(VMRegister::R14));
+        instructions.extend(invoke(engine, Some(VMRegister::Rax)));
+        instructions.extend(move_register(VMRegister::R14, VMRegister::Rax));
 
         instructions.extend(import(engine, ImportDef::GetProcAddress));
         // hModule -> RCX
-        instructions.extend(load_register(VMRegister::R14));
-        instructions.extend(store_register(VMRegister::Rcx));
+        instructions.extend(move_register(VMRegister::Rcx, VMRegister::R14));
 
         // lpProcName -> RDX
         match entry.symbol {
@@ -416,7 +442,7 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
             }
         }
         // GetProcAddress
-        instructions.extend(invoke(engine, VMRegister::Rax));
+        instructions.extend(invoke(engine, Some(VMRegister::Rax)));
 
         instructions.extend(load_register(VMRegister::Rax));
         instructions.extend(compute_memory(
@@ -449,10 +475,9 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
         // EntryCount -> RDX
         instructions.extend(set_register(VMRegister::Rdx, count));
         // BaseAddress -> R8
-        instructions.extend(load_register(VMRegister::R13));
-        instructions.extend(store_register(VMRegister::R8));
+        instructions.extend(move_register(VMRegister::R8, VMRegister::R13));
         // RtlAddFunctionTable
-        instructions.extend(invoke(engine, VMRegister::Rax));
+        instructions.extend(invoke(engine, Some(VMRegister::Rax)));
     }
 
     // Restore page protections:
@@ -460,6 +485,7 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
         let size = (section.virtual_size + 0xFFF) & !0xFFF;
 
         instructions.extend(import(engine, ImportDef::VirtualProtect));
+
         // lpAddress -> RCX
         instructions.extend(compute_memory(
             VMRegister::R13,
@@ -476,7 +502,7 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
             VMRegister::R8,
             protection(section.characteristics),
         ));
-        // ALLOCATE lpflOldProtect
+        // lpflOldProtect -> R9
         instructions.extend(compute_memory(
             VMRegister::Rsp,
             VMRegister::None,
@@ -484,15 +510,62 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
             0x20,
             VMSegment::None,
         ));
-        // ALLOCATE lpflOldProtect -> R9
         instructions.extend(store_register(VMRegister::R9));
         // VirtualProtect
-        instructions.extend(invoke(engine, VMRegister::Rax));
+        instructions.extend(invoke(engine, Some(VMRegister::Rax)));
+    }
+
+    // Copy the TLS slot index and invoke callbacks:
+    if let Some(tls) = &image.tls {
+        let index = engine
+            .rt
+            .lookup(engine.rt.data_labels[&DataDef::VmLoaderTls]) as i32
+            + size_of::<ImageTLSDirectory64>() as i32
+            + tls.template.len() as i32;
+
+        instructions.extend(load_memory(
+            VMRegister::VImage,
+            VMRegister::None,
+            1,
+            index,
+            VMSegment::None,
+            VMWidth::Lower32,
+        ));
+        instructions.extend(compute_memory(
+            VMRegister::R13,
+            VMRegister::None,
+            1,
+            tls.index_address as i32,
+            VMSegment::None,
+        ));
+        instructions.push(Box::new(StoreMemory {
+            width: VMWidth::Lower32,
+            keys: Default::default(),
+        }));
+
+        for &callback in &tls.callbacks {
+            // DllHandle -> RCX
+            instructions.extend(move_register(VMRegister::Rcx, VMRegister::R13));
+            // Reason -> RDX
+            instructions.extend(set_register(VMRegister::Rdx, DLL_PROCESS_ATTACH));
+            // Reserved -> R8
+            instructions.extend(set_register(VMRegister::R8, 0));
+
+            // Callback address stays on the stack for the call:
+            instructions.extend(compute_memory(
+                VMRegister::R13,
+                VMRegister::None,
+                1,
+                callback as i32,
+                VMSegment::None,
+            ));
+            instructions.extend(invoke(engine, None));
+        }
     }
 
     instructions.extend(release(0x40));
 
-    // Publish mapped base to the PEB:
+    // Store mapped image base to the PEB:
     instructions.extend(load_memory(
         VMRegister::None,
         VMRegister::None,
@@ -530,7 +603,6 @@ fn generate_loader(engine: &mut Engine, image: &Image) -> Vec<Box<dyn Encode>> {
 
 struct Packer {
     image: Image,
-    loader: Vec<u8>,
 }
 
 impl Protection for Packer {
@@ -548,6 +620,17 @@ impl Protection for Packer {
             .rt
             .define_data_bytes(DataDef::VmLoaderNames, &self.image.names);
 
+        if let Some(tls) = &self.image.tls {
+            let mut data = vec![0u8; size_of::<ImageTLSDirectory64>()];
+            data.extend_from_slice(&tls.template);
+            data.extend_from_slice(&0u32.to_le_bytes());
+
+            engine.rt.define_data_bytes(DataDef::VmLoaderTls, &data);
+            engine
+                .rt
+                .define_data_bytes(DataDef::VmLoaderRelocations, &[0u8; RELOCATIONS_SIZE]);
+        }
+
         engine.rt.define_data_bytes(DataDef::VmTable, &[]);
 
         engine.rt.define_data_dword(DataDef::VmCodeStart, 0);
@@ -561,15 +644,75 @@ impl Protection for Packer {
 
         let operations = generate_loader(engine, &self.image);
 
-        self.loader = compile(engine, operations, 0, true);
+        // Throwaway compilation of the loader to initialize compounds:
+        compile(engine, operations, 0, true);
 
+        // Throwaway compilation of the attestation to initialize compounds:
         compile_attestation(engine, 0);
     }
 
     fn apply(&self, engine: &mut Engine) {
-        let (base, _) = compile_programs(engine, slice::from_ref(&self.loader));
+        let operations = generate_loader(engine, &self.image);
+
+        let loader = compile(engine, operations, 0, true);
+
+        let (base, _) = compile_programs(engine, &[loader]);
 
         write_displacement(engine, DataDef::VmLoaderProgram, base);
+
+        if let Some(tls) = &self.image.tls {
+            let origin = engine
+                .pe
+                .get_nt_headers_64()
+                .unwrap()
+                .optional_header
+                .image_base;
+
+            let (base, offset) = resolve(engine, DataDef::VmLoaderTls);
+            let template = base + size_of::<ImageTLSDirectory64>() as u32;
+            let index = template + tls.template.len() as u32;
+
+            let directory = ImageTLSDirectory64 {
+                start_address_of_raw_data: VA64(origin + template as u64),
+                end_address_of_raw_data: VA64(origin + index as u64),
+                address_of_index: VA64(origin + index as u64),
+                address_of_callbacks: VA64(0),
+                size_of_zero_fill: tls.zerofill,
+                characteristics: TLSCharacteristics::empty(),
+            };
+
+            engine.pe.write_val(offset, &directory).unwrap();
+
+            engine.pe.get_mut_data_directory_table().unwrap()[ImageDirectoryEntry::TLS as usize] =
+                ImageDataDirectory {
+                    virtual_address: RVA(base),
+                    size: size_of::<ImageTLSDirectory64>() as u32,
+                };
+
+            let (relocations, _) = resolve(engine, DataDef::VmLoaderRelocations);
+
+            engine.pe.get_mut_data_directory_table().unwrap()
+                [ImageDirectoryEntry::BaseReloc as usize] = ImageDataDirectory {
+                virtual_address: RVA(relocations),
+                size: RELOCATIONS_SIZE as u32,
+            };
+
+            let mut directory = RelocationDirectory {
+                entries: Vec::new(),
+            };
+
+            let fields = [
+                offset_of!(ImageTLSDirectory64, start_address_of_raw_data),
+                offset_of!(ImageTLSDirectory64, end_address_of_raw_data),
+                offset_of!(ImageTLSDirectory64, address_of_index),
+            ];
+
+            for field in fields {
+                directory
+                    .add_relocation(&mut engine.pe, RVA(base + field as u32))
+                    .unwrap();
+            }
+        }
 
         let entrypoint = engine
             .rt
@@ -592,6 +735,7 @@ fn stub(subsystem: u16) -> VecPE {
     let e_lfanew = pe.e_lfanew().unwrap();
 
     let mut headers = ImageNTHeaders64::default();
+    headers.file_header.characteristics |= FileCharacteristics::LARGE_ADDRESS_AWARE;
     headers.optional_header.subsystem = subsystem;
     headers.optional_header.size_of_headers = SIZE_OF_HEADERS as u32;
     headers.optional_header.size_of_image = headers.optional_header.section_alignment;
@@ -613,9 +757,6 @@ pub fn pack(input: &Engine) -> Vec<u8> {
     );
 
     let mut output = Engine::wrap(stub(image.subsystem), input.args);
-    output.attach(Packer {
-        image,
-        loader: Vec::new(),
-    });
+    output.attach(Packer { image });
     output.execute()
 }

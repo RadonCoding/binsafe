@@ -21,7 +21,7 @@ pub fn operation() -> Program {
 
                 let addend = b.sub(
                     b.sub(rhs, b.bit_not(b.flag(Flag::Carry), width), width),
-                    b.constant(1, width),
+                    b.constant(1),
                     width,
                 );
 
@@ -29,7 +29,7 @@ pub fn operation() -> Program {
 
                 b.outputs(vec![output], width);
 
-                let zero = b.equal(output, b.constant(0, width), width);
+                let zero = b.equal(output, b.constant(0), width);
                 let sign = b.bit_set(output, b.sign_bit(width), width);
                 let carry = b.bit_set(
                     b.bit_or(
@@ -52,7 +52,7 @@ pub fn operation() -> Program {
                 let parity = b.parity(output, width);
                 let auxiliary = b.bit_set(
                     b.bit_xor(b.bit_xor(lhs, rhs, width), output, width),
-                    b.constant(4, width),
+                    b.constant(4),
                     width,
                 );
 
@@ -69,6 +69,6 @@ pub fn operation() -> Program {
     })
 }
 
-pub fn build(rt: &mut Runtime) {
+pub(crate) fn build(rt: &mut Runtime) {
     semantic::compiler::compile(rt, &operation());
 }

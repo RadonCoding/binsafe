@@ -12,6 +12,7 @@ use crate::vm::encoders::compound::Compound;
 use crate::vm::encoders::discard::Discard;
 use crate::vm::encoders::load_address::LoadAddress;
 use crate::vm::encoders::load_immediate::LoadImmediate;
+use crate::vm::encoders::load_vector_immediate::LoadVectorImmediate;
 use crate::vm::encoders::load_register::LoadRegister;
 use crate::vm::encoders::mul::Mul;
 use crate::vm::encoders::rol::Rol;
@@ -38,19 +39,19 @@ pub enum Node {
 
 /// The keystream schedule [`ImmediatePre`] records for [`Mutation`] and [`ImmediatePost`].
 #[derive(Default)]
-pub struct Schedule {
+pub(crate) struct Schedule {
     pub nodes: Vec<Node>,
 }
 
 /// Splices the rolling immediates and records the keystream at each position.
-pub struct ImmediatePre {
+pub(crate) struct ImmediatePre {
     pub offset: u64,
     pub attestation: bool,
     pub schedule: Rc<RefCell<Schedule>>,
 }
 
 /// Seals every immediate against the keystream planned by [`ImmediatePre`].
-pub struct ImmediatePost {
+pub(crate) struct ImmediatePost {
     pub schedule: Rc<RefCell<Schedule>>,
 }
 
@@ -339,18 +340,24 @@ fn execute(rt: &mut Runtime, operations: &mut [Box<dyn Encode>], nodes: &[Node])
 /// Whether the operation rolls the keystream after it is sealed.
 fn rolls(operation: &Box<dyn Encode>) -> bool {
     operation.as_any().downcast_ref::<LoadImmediate>().is_some()
+        || operation
+            .as_any()
+            .downcast_ref::<LoadVectorImmediate>()
+            .is_some()
         || operation.as_any().downcast_ref::<LoadAddress>().is_some()
         || operation.as_any().downcast_ref::<Branch>().is_some()
 }
 
 /// Encrypts `source` against `addend` and `multiplier`.
-pub fn encrypt(source: &mut [u8], addend: u64, multiplier: u64) {
-    let mut buffer = [0u8; 8];
-    buffer[..source.len()].copy_from_slice(source);
+fn encrypt(source: &mut [u8], addend: u64, multiplier: u64) {
+    for chunk in source.chunks_mut(8) {
+        let mut buffer = [0u8; 8];
+        buffer[..chunk.len()].copy_from_slice(chunk);
 
-    let plaintext = u64::from_le_bytes(buffer);
-    let ciphertext = plaintext.wrapping_add(addend).wrapping_mul(multiplier);
-    source.copy_from_slice(&ciphertext.to_le_bytes()[..source.len()]);
+        let plaintext = u64::from_le_bytes(buffer);
+        let ciphertext = plaintext.wrapping_add(addend).wrapping_mul(multiplier);
+        chunk.copy_from_slice(&ciphertext.to_le_bytes()[..chunk.len()]);
+    }
 }
 
 /// Seals an inserted [`Encode`]'s keys to identity against the keystream it will see.

@@ -16,13 +16,16 @@ pub mod discard;
 pub mod div;
 pub mod exchange;
 pub mod exchange_add;
+pub mod insert;
 pub mod load_address;
 pub mod load_immediate;
 pub mod load_memory;
 pub mod load_register;
 pub mod load_vector;
+pub mod load_vector_immediate;
 pub mod mul;
 pub mod or;
+pub mod pack;
 pub mod packed_byte_equal;
 pub mod packed_byte_mask;
 pub mod pop;
@@ -35,6 +38,7 @@ pub mod sbb;
 pub mod semantic;
 pub mod shl;
 pub mod shr;
+pub mod shuffle;
 pub mod store_extend;
 pub mod store_memory;
 pub mod store_merge;
@@ -42,6 +46,7 @@ pub mod store_register;
 pub mod sub;
 pub mod timestamp;
 pub mod trailing_zeros;
+pub mod unpack;
 pub mod vector_add;
 pub mod vector_and;
 pub mod vector_and_not;
@@ -59,7 +64,7 @@ use crate::vm::bytecode::{VMCode, VMWidth};
 use crate::vm::handlers::semantic::Program;
 use crate::vm::utils::bytecode;
 
-pub fn widths(rt: &mut Runtime, widths: &[VMWidth], mut body: impl FnMut(&mut Runtime, VMWidth)) {
+pub(crate) fn widths(rt: &mut Runtime, widths: &[VMWidth], mut body: impl FnMut(&mut Runtime, VMWidth)) {
     if widths.is_empty() {
         body(rt, VMWidth::Lower64);
         return;
@@ -91,7 +96,7 @@ pub fn widths(rt: &mut Runtime, widths: &[VMWidth], mut body: impl FnMut(&mut Ru
     rt.asm.set_label(&mut epilogue).unwrap();
 }
 
-pub fn handler(op: VMCode) -> FnDef {
+pub(crate) fn handler(op: VMCode) -> FnDef {
     match op {
         VMCode::Branch => FnDef::VmHandlerBranch,
         VMCode::Back => FnDef::VmHandlersBack,
@@ -100,6 +105,7 @@ pub fn handler(op: VMCode) -> FnDef {
         VMCode::LoadMemory => FnDef::VmHandlerLoadMemory,
         VMCode::LoadAddress => FnDef::VmHandlerLoadAddress,
         VMCode::LoadVector => FnDef::VmHandlerLoadVector,
+        VMCode::LoadVectorImmediate => FnDef::VmHandlerLoadVectorImmediate,
         VMCode::StoreRegister => FnDef::VmHandlerStoreRegister,
         VMCode::StoreMemory => FnDef::VmHandlerStoreMemory,
         VMCode::StoreMerge => FnDef::VmHandlerStoreMerge,
@@ -133,6 +139,10 @@ pub fn handler(op: VMCode) -> FnDef {
         VMCode::CompareExchange => FnDef::VmHandlerCompareExchange,
         VMCode::PackedByteMask => FnDef::VmHandlerPackedByteMask,
         VMCode::PackedByteEqual => FnDef::VmHandlerPackedByteEqual,
+        VMCode::Shuffle => FnDef::VmHandlerShuffle,
+        VMCode::Unpack => FnDef::VmHandlerUnpack,
+        VMCode::Pack => FnDef::VmHandlerPack,
+        VMCode::Insert => FnDef::VmHandlerInsert,
         VMCode::VectorAnd => FnDef::VmHandlerVectorAnd,
         VMCode::VectorAndNot => FnDef::VmHandlerVectorAndNot,
         VMCode::VectorOr => FnDef::VmHandlerVectorOr,
@@ -148,7 +158,7 @@ pub fn handler(op: VMCode) -> FnDef {
     }
 }
 
-pub fn operation(rt: &mut Runtime, op: VMCode) -> Option<Program> {
+pub(super) fn operation(rt: &mut Runtime, op: VMCode) -> Option<Program> {
     Some(match op {
         VMCode::Branch => branch::operation(rt),
         VMCode::Back => back::operation(rt),
@@ -157,6 +167,7 @@ pub fn operation(rt: &mut Runtime, op: VMCode) -> Option<Program> {
         VMCode::LoadMemory => load_memory::operation(),
         VMCode::LoadAddress => load_address::operation(rt),
         VMCode::LoadVector => load_vector::operation(),
+        VMCode::LoadVectorImmediate => load_vector_immediate::operation(rt),
         VMCode::StoreRegister => store_register::operation(),
         VMCode::StoreMemory => store_memory::operation(),
         VMCode::StoreMerge => store_merge::operation(),
@@ -190,6 +201,10 @@ pub fn operation(rt: &mut Runtime, op: VMCode) -> Option<Program> {
         VMCode::CompareExchange => compare_exchange::operation(),
         VMCode::PackedByteMask => packed_byte_mask::operation(),
         VMCode::PackedByteEqual => packed_byte_equal::operation(),
+        VMCode::Shuffle => shuffle::operation(),
+        VMCode::Unpack => unpack::operation(),
+        VMCode::Pack => pack::operation(),
+        VMCode::Insert => insert::operation(),
         VMCode::VectorAnd => vector_and::operation(),
         VMCode::VectorAndNot => vector_and_not::operation(),
         VMCode::VectorOr => vector_or::operation(),

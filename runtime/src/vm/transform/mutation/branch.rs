@@ -4,7 +4,7 @@ use crate::vm::encoders::branch::{registers, VARIABLES};
 use rand::Rng;
 
 /// Grounds `predicate` against [`VMRegister::VImmAdd`] and [`VMRegister::VImmMul`].
-pub fn ground<R: Rng + ?Sized>(
+pub(super) fn ground<R: Rng + ?Sized>(
     predicate: Expression,
     addend: u64,
     multiplier: u64,

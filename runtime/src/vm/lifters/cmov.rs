@@ -5,7 +5,7 @@ use crate::vm::encoders::block::Block;
 use crate::vm::encoders::Encode;
 use crate::vm::lifters::transfer;
 
-pub fn encode(
+pub(crate) fn encode(
     _mapper: &mut crate::mapper::Mapper,
     instruction: &Instruction,
 ) -> Option<Vec<Box<dyn Encode>>> {

@@ -1,19 +1,20 @@
 use iced_x86::{Instruction, Mnemonic, OpKind};
 
-use crate::vm::bytecode::{VMMemory, VMPrecision, VMRegister, VMVector, VMWidth};
+use crate::vm::bytecode::{VMInterleave, VMMemory, VMPrecision, VMRegister, VMVector, VMWidth};
 use crate::vm::encoders::vector_div::VectorDiv;
 use crate::vm::encoders::vector_mul::VectorMul;
 use crate::vm::encoders::{
     adc::Adc, add::Add, and::And, discard::Discard, load_address::LoadAddress,
     load_immediate::LoadImmediate, load_memory::LoadMemory, load_register::LoadRegister,
-    load_vector::LoadVector, or::Or, rol::Rol, ror::Ror, sar::Sar, sbb::Sbb, shl::Shl, shr::Shr,
-    store_memory::StoreMemory, store_merge::StoreMerge, store_register::StoreRegister, sub::Sub,
+    load_vector::LoadVector, or::Or, pack::Pack, rol::Rol, ror::Ror, sar::Sar, sbb::Sbb, shl::Shl,
+    shr::Shr, shuffle::Shuffle, store_memory::StoreMemory,
+    store_register::StoreRegister, sub::Sub, unpack::Unpack,
     vector_add::VectorAdd, vector_and::VectorAnd, vector_and_not::VectorAndNot,
     vector_or::VectorOr, vector_sub::VectorSub, vector_xor::VectorXor, xor::Xor, Encode,
 };
-use crate::vm::lifters::{operation_width, source};
+use crate::vm::lifters::{operation_width, source, store};
 
-pub enum Tail {
+pub(super) enum Tail {
     Writeback,
     Discard,
 }
@@ -166,6 +167,81 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
                 width,
             })
         }
+        Mnemonic::Pshufb | Mnemonic::Vpshufb => vector(instruction, |width| Shuffle {
+            width,
+            keys: Default::default(),
+        }),
+
+        Mnemonic::Punpcklbw | Mnemonic::Vpunpcklbw => vector(instruction, |width| Unpack {
+            width,
+            element: VMWidth::Lower8,
+            side: VMInterleave::Low,
+            keys: Default::default(),
+        }),
+        Mnemonic::Punpckhbw | Mnemonic::Vpunpckhbw => vector(instruction, |width| Unpack {
+            width,
+            element: VMWidth::Lower8,
+            side: VMInterleave::High,
+            keys: Default::default(),
+        }),
+        Mnemonic::Punpcklwd | Mnemonic::Vpunpcklwd => vector(instruction, |width| Unpack {
+            width,
+            element: VMWidth::Lower16,
+            side: VMInterleave::Low,
+            keys: Default::default(),
+        }),
+        Mnemonic::Punpckhwd | Mnemonic::Vpunpckhwd => vector(instruction, |width| Unpack {
+            width,
+            element: VMWidth::Lower16,
+            side: VMInterleave::High,
+            keys: Default::default(),
+        }),
+        Mnemonic::Punpckldq | Mnemonic::Vpunpckldq => vector(instruction, |width| Unpack {
+            width,
+            element: VMWidth::Lower32,
+            side: VMInterleave::Low,
+            keys: Default::default(),
+        }),
+        Mnemonic::Punpckhdq | Mnemonic::Vpunpckhdq => vector(instruction, |width| Unpack {
+            width,
+            element: VMWidth::Lower32,
+            side: VMInterleave::High,
+            keys: Default::default(),
+        }),
+        Mnemonic::Punpcklqdq | Mnemonic::Vpunpcklqdq => vector(instruction, |width| Unpack {
+            width,
+            element: VMWidth::Lower64,
+            side: VMInterleave::Low,
+            keys: Default::default(),
+        }),
+        Mnemonic::Punpckhqdq | Mnemonic::Vpunpckhqdq => vector(instruction, |width| Unpack {
+            width,
+            element: VMWidth::Lower64,
+            side: VMInterleave::High,
+            keys: Default::default(),
+        }),
+
+        Mnemonic::Packsswb | Mnemonic::Vpacksswb => vector(instruction, |width| Pack {
+            width,
+            element: VMWidth::SLower16,
+            keys: Default::default(),
+        }),
+        Mnemonic::Packuswb | Mnemonic::Vpackuswb => vector(instruction, |width| Pack {
+            width,
+            element: VMWidth::Lower16,
+            keys: Default::default(),
+        }),
+        Mnemonic::Packssdw | Mnemonic::Vpackssdw => vector(instruction, |width| Pack {
+            width,
+            element: VMWidth::SLower32,
+            keys: Default::default(),
+        }),
+        Mnemonic::Packusdw | Mnemonic::Vpackusdw => vector(instruction, |width| Pack {
+            width,
+            element: VMWidth::Lower32,
+            keys: Default::default(),
+        }),
+
         Mnemonic::Pandn | Mnemonic::Andnps | Mnemonic::Andnpd => {
             vector(instruction, |width| VectorAndNot {
                 keys: Default::default(),
@@ -293,7 +369,7 @@ pub fn encode(instruction: &Instruction) -> Option<Vec<Box<dyn Encode>>> {
     }
 }
 
-pub fn binary<O: Encode + 'static>(
+pub(super) fn binary<O: Encode + 'static>(
     instruction: &Instruction,
     make: impl Fn(VMWidth) -> O,
     tail: Tail,
@@ -450,11 +526,7 @@ fn vector<O: Encode + 'static>(
 
     operations.push(Box::new(make(width)));
 
-    operations.push(Box::new(StoreMerge {
-        width,
-        destination,
-        keys: Default::default(),
-    }));
+    store(&mut operations, instruction, destination, width);
 
     Some(operations)
 }

@@ -8,7 +8,7 @@ use crate::{
     },
 };
 
-pub fn initialize(rt: &mut Runtime) {
+pub(crate) fn initialize(rt: &mut Runtime) {
     let mut epilogue = rt.asm.create_label();
 
     // sub rsp, 0x28
@@ -69,7 +69,7 @@ const VM_TO_CONTEXT: &[(VMRegister, i32)] = &[
 ];
 
 // LONG (*EXCEPTION_POINTERS)
-pub fn handler(rt: &mut Runtime) {
+pub(crate) fn handler(rt: &mut Runtime) {
     let mut continue_search = rt.asm.create_label();
     let mut epilogue = rt.asm.create_label();
 
