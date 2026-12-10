@@ -18,11 +18,7 @@ use runtime::vm::encoders::store_memory::StoreMemory;
 use runtime::vm::encoders::store_register::StoreRegister;
 use runtime::vm::encoders::Encode;
 
-fn print(
-    engine: &mut Engine,
-    message: &str,
-    register: Option<VMRegister>,
-) -> Vec<Box<dyn Encode>> {
+fn print(engine: &mut Engine, message: &str, register: Option<VMRegister>) -> Vec<Box<dyn Encode>> {
     const VOLATILE: &[VMRegister] = &[
         VMRegister::Rax,
         VMRegister::Rcx,

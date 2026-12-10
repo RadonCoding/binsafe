@@ -64,7 +64,11 @@ use crate::vm::bytecode::{VMCode, VMWidth};
 use crate::vm::handlers::semantic::Program;
 use crate::vm::utils::bytecode;
 
-pub(crate) fn widths(rt: &mut Runtime, widths: &[VMWidth], mut body: impl FnMut(&mut Runtime, VMWidth)) {
+pub(crate) fn widths(
+    rt: &mut Runtime,
+    widths: &[VMWidth],
+    mut body: impl FnMut(&mut Runtime, VMWidth),
+) {
     if widths.is_empty() {
         body(rt, VMWidth::Lower64);
         return;

@@ -7,9 +7,8 @@ use crate::vm::encoders::{
     adc::Adc, add::Add, and::And, discard::Discard, load_address::LoadAddress,
     load_immediate::LoadImmediate, load_memory::LoadMemory, load_register::LoadRegister,
     load_vector::LoadVector, or::Or, pack::Pack, rol::Rol, ror::Ror, sar::Sar, sbb::Sbb, shl::Shl,
-    shr::Shr, shuffle::Shuffle, store_memory::StoreMemory,
-    store_register::StoreRegister, sub::Sub, unpack::Unpack,
-    vector_add::VectorAdd, vector_and::VectorAnd, vector_and_not::VectorAndNot,
+    shr::Shr, shuffle::Shuffle, store_memory::StoreMemory, store_register::StoreRegister, sub::Sub,
+    unpack::Unpack, vector_add::VectorAdd, vector_and::VectorAnd, vector_and_not::VectorAndNot,
     vector_or::VectorOr, vector_sub::VectorSub, vector_xor::VectorXor, xor::Xor, Encode,
 };
 use crate::vm::lifters::{operation_width, source, store};

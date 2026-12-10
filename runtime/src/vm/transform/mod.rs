@@ -86,10 +86,7 @@ where
 }
 
 /// Per-leaf deadzone mask computed against `effect` via a backward walk over the leaves.
-fn deadzones(
-    operations: &mut [Box<dyn Encode>],
-    effect: impl Fn(&Effect) -> bool,
-) -> Vec<bool> {
+fn deadzones(operations: &mut [Box<dyn Encode>], effect: impl Fn(&Effect) -> bool) -> Vec<bool> {
     let mut events = Vec::new();
     scan(operations, &mut events, &effect);
 
